@@ -2,6 +2,7 @@
 #include "platform_app/IgniteHub.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
@@ -271,6 +272,53 @@ int main(int argc, char **argv) {
         CHECK(hub.busy());
         packageClient.disconnectDevice();
         CHECK(!hub.busy() && !hub.installing() && hub.message().isEmpty());
+    }
+    // A write failure can still revoke a grant in RAM; the Hub must show the confirmed state.
+    {
+        PlatformClient permissionClient;
+        permissionClient.setAutoSyncTime(false);
+        IgniteHub hub(&permissionClient);
+        permissionClient.startSimulator();
+        const auto idle = [&] { return !PlatformClientTestAccess::waiting(permissionClient); };
+        CHECK(waitFor([&] { return !hub.packages().isEmpty() && idle(); }));
+
+        auto &packages = permissionClient.simulator()->packages();
+        const auto staging = QString::fromStdString(packages.staging());
+        CHECK(QFile::copy(QStringLiteral(FLINT_MONITOR_PACKAGE), staging));
+        std::string installed;
+        CHECK(packages.commit(staging.toStdString(), installed) == flint::Error::ok);
+        hub.refresh();
+        CHECK(waitFor(idle));
+        hub.select(QString::fromStdString(installed));
+        const auto metricsAccess = [&] {
+            for (const auto &entry : hub.permissions()) {
+                const auto row = entry.toMap();
+                if (row.value("name") == "companion.pc.metrics" && row.value("scope") == "cpu,ram")
+                    return row.value("enabled");
+            }
+            return QVariant{};
+        };
+        CHECK(waitFor([&] { return metricsAccess().isValid(); }));
+        hub.grant("companion.pc.metrics", "cpu,ram", true);
+        CHECK(waitFor([&] { return idle() && metricsAccess().toBool(); }));
+
+        // Block atomic persistence in this simulator only, without deleting its saved grant.
+        const auto block = QString::fromStdString(packages.root()) + "/grants.bin.tmp";
+        CHECK(QDir().mkpath(block));
+        hub.grant("companion.pc.metrics", "cpu,ram", false);
+        CHECK(waitFor([&] {
+            return idle() && hub.permissionsMessage() == platformError(flint::Error::io_error);
+        }));
+        CHECK(metricsAccess().isValid() && !metricsAccess().toBool());
+
+        // A failed readback leaves access unknown and never conceals the revocation error.
+        hub.grant("companion.pc.metrics", "cpu,ram", false);
+        CHECK(PlatformClientTestAccess::waiting(permissionClient));
+        PlatformClientTestAccess::reply(permissionClient, flint::Error::io_error);
+        CHECK(PlatformClientTestAccess::waiting(permissionClient));
+        PlatformClientTestAccess::reply(permissionClient, flint::Error::source_unavailable);
+        CHECK(hub.permissions().isEmpty());
+        CHECK(hub.permissionsMessage() == platformError(flint::Error::io_error));
     }
     PlatformClient client;
     CompanionService companion(&client);

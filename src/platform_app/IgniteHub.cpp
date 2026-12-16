@@ -134,7 +134,7 @@ void IgniteHub::select(const QString &id) {
     emit changed();
     permissionsRefresh();
 }
-void IgniteHub::permissionsRefresh() {
+void IgniteHub::permissionsRefresh(bool preserveMutationError) {
     if (!client_->connected() || selected_.isEmpty())
         return;
     auto selected = selected_;
@@ -142,18 +142,25 @@ void IgniteHub::permissionsRefresh() {
     flint::Writer w;
     w.text(selected.toStdString());
     client_->request(flint::Method::permissions_get, w.data,
-        [this, selected, generation](auto error, auto bytes) {
+        [this, selected, generation, preserveMutationError](auto error, auto bytes) {
             if (generation != permissionRequest_ || selected != selected_)
                 return;
-            if (error != flint::Error::ok) {
-                permissionsMessage_ = platformError(error);
+            const auto readFailed = [this, preserveMutationError](flint::Error readError) {
+                permissions_.clear();
+                if (!preserveMutationError)
+                    permissionsMessage_ = platformError(readError);
                 emit changed();
+            };
+            if (error != flint::Error::ok) {
+                readFailed(error);
                 return;
             }
             flint::Reader r{bytes};
-            auto count = r.n(2);
-            if (count > 64)
+            const auto count = r.n(2);
+            if (count > 64) {
+                readFailed(flint::Error::invalid_argument);
                 return;
+            }
             QVariantList result;
             for (unsigned i = 0; i < count; ++i) {
                 QVariantMap p;
@@ -163,10 +170,12 @@ void IgniteHub::permissionsRefresh() {
                 p["enabled"] = bool(r.n(1));
                 result.append(p);
             }
-            if (r.done()) {
-                permissions_ = result;
-                emit changed();
+            if (!r.done()) {
+                readFailed(flint::Error::invalid_argument);
+                return;
             }
+            permissions_ = std::move(result);
+            emit changed();
         });
 }
 void IgniteHub::grant(const QString &name, const QString &scope, bool enabled) {
@@ -182,8 +191,11 @@ void IgniteHub::grant(const QString &name, const QString &scope, bool enabled) {
         if (generation != permissionRequest_)
             return;
         permissionsMessage_ = platformError(e);
-        if (e == flint::Error::ok)
-            permissionsRefresh();
+        const bool failed = e != flint::Error::ok;
+        // A failed durable revoke still changes the active grant. Never reuse the old snapshot.
+        if (failed)
+            permissions_.clear();
+        permissionsRefresh(failed);
         emit changed();
     });
 }
