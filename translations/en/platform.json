@@ -1,5 +1,9 @@
 {
     "contexts": {
+        "Studio": {
+            "Ignite build failed.": "Ignite build failed.",
+            "Python 3 is required to build Ignite packages.": "Python 3 is required to build Ignite packages."
+        },
         "AppWindow": {
             "Confirm the same code over the local USB connection.": "Confirm the same code over the local USB connection.",
             "Reject": "Reject"
