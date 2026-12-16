@@ -33,6 +33,7 @@ signals:
     void readyChanged();
     void writable();
     void received(const QByteArray& bytes);
+    void scanError(const QString& message);
     void error(const QString& message);
 private:
     void ensureDiscovery();

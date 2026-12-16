@@ -52,6 +52,7 @@ Application versions in `CMakeLists.txt` aim to follow
 
 - Handle delayed BLE service UUIDs, use a longer scan and select the public Spark address on Linux without CAP_NET_ADMIN.
 - Own a Linux BlueZ discovery reference when another Bluetooth client is already scanning.
+- Keep the current watch session connected when a Bluetooth scan fails, while showing the discovery error.
 - Request Linux pairing explicitly before encrypted GATT access.
 
 - Keep the interface stable during background status polling.

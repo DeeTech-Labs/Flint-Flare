@@ -40,7 +40,7 @@ void BleTransport::ensureDiscovery() {
     });
     connect(m_discovery, &QBluetoothDeviceDiscoveryAgent::canceled, this, [this] { m_bluezDiscovery.stop(); emit devicesChanged(); });
     connect(m_discovery, &QBluetoothDeviceDiscoveryAgent::errorOccurred, this,
-            [this] { m_bluezDiscovery.stop(); emit devicesChanged(); emit error(m_discovery->errorString()); });
+            [this] { m_bluezDiscovery.stop(); emit devicesChanged(); emit scanError(m_discovery->errorString()); });
 }
 bool BleTransport::isCandidate(const QBluetoothDeviceInfo& info) {
     const auto services = info.serviceUuids();

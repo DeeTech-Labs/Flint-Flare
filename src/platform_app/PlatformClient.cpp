@@ -98,6 +98,7 @@ void PlatformClient::ensureBle() {
     connect(ble_.get(), &BleTransport::pairingCodeChanged, this, &PlatformClient::changed);
     connect(ble_.get(), &BleTransport::received, this,
         [this](const QByteArray &bytes) { receive(bytes); });
+    connect(ble_.get(), &BleTransport::scanError, this, &PlatformClient::failure);
     connect(ble_.get(), &BleTransport::error, this, &PlatformClient::fail);
     connect(ble_.get(), &BleTransport::writable, this, &PlatformClient::sendNext);
     connect(ble_.get(), &BleTransport::readyChanged, this, [this] {
