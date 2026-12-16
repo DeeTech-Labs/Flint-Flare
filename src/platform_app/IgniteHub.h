@@ -8,6 +8,7 @@ class IgniteHub : public QObject {
     Q_PROPERTY(QString selected READ selected NOTIFY changed)
     Q_PROPERTY(QString permissionsMessage READ permissionsMessage NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(bool installing READ installing NOTIFY changed)
     Q_PROPERTY(double progress READ progress NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
 public:
@@ -25,7 +26,10 @@ public:
         return permissionsMessage_;
     }
     bool busy() const {
-        return busy_;
+        return operation_ != Operation::Idle;
+    }
+    bool installing() const {
+        return operation_ == Operation::Install;
     }
     double progress() const {
         return progress_;
@@ -50,7 +54,8 @@ private:
     PlatformClient *client_;
     QVariantList packages_, permissions_, incoming_;
     QString selected_, message_, permissionsMessage_;
-    bool busy_{};
+    enum class Operation { Idle, Install, PackageAction };
+    Operation operation_{Operation::Idle};
     double progress_{};
     QByteArray install_;
     uint32_t offset_{};
@@ -58,6 +63,7 @@ private:
     uint64_t permissionRequest_{};
     void page(uint32_t offset, uint64_t generation);
     void chunk();
+    void packageAction(flint::Method method, flint::Bytes payload);
     void result(flint::Error error);
     void permissionsRefresh();
 };

@@ -230,6 +230,48 @@ int main(int argc, char **argv) {
         CHECK(hub.permissions().isEmpty());
         permissionClient.disconnectDevice();
     }
+    // A package action must not finish a transfer on behalf of install_commit.
+    {
+        PlatformClient packageClient;
+        packageClient.setAutoSyncTime(false);
+        IgniteHub hub(&packageClient);
+        packageClient.startSimulator();
+        const auto idle = [&] {
+            return !hub.busy() && !PlatformClientTestAccess::waiting(packageClient);
+        };
+        CHECK(waitFor([&] { return !hub.packages().isEmpty() && idle(); }));
+        const auto factoryCount = hub.packages().size();
+        const auto package = QUrl::fromLocalFile(QString::fromUtf8(FLINT_MONITOR_PACKAGE));
+        const auto requests = [&] { return packageClient.diagnostics().value("requests"); };
+        hub.install(package);
+        CHECK(hub.busy() && hub.installing());
+        const auto duringInstall = requests();
+        hub.launch("system.clock", "main");
+        hub.setRole(1, "system.clock", "main");
+        hub.rollback("example.pc-monitor");
+        hub.remove("example.pc-monitor");
+        const auto afterActions = requests();
+        CHECK(waitFor(idle));
+        CHECK(hub.progress() == 1 && hub.packages().size() == factoryCount + 1);
+        CHECK(afterActions == duringInstall);
+
+        // Conversely, installation cannot start until a pending action replies.
+        hub.launch("example.pc-monitor", "main");
+        CHECK(hub.busy() && !hub.installing());
+        const auto duringLaunch = requests();
+        hub.install(package);
+        CHECK(requests() == duringLaunch);
+        CHECK(waitFor(idle));
+        CHECK(packageClient.info().value("active") == "example.pc-monitor");
+        hub.remove("missing.application");
+        CHECK(hub.busy());
+        PlatformClientTestAccess::reply(packageClient, flint::Error::permission_denied);
+        CHECK(!hub.busy() && hub.message() == platformError(flint::Error::permission_denied));
+        hub.remove("example.pc-monitor");
+        CHECK(hub.busy());
+        packageClient.disconnectDevice();
+        CHECK(!hub.busy() && !hub.installing() && hub.message().isEmpty());
+    }
     PlatformClient client;
     CompanionService companion(&client);
     client.setAutoSyncTime(false);

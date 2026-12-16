@@ -3,10 +3,12 @@
 #include <QFile>
 #include <QTemporaryFile>
 #include <algorithm>
+#include <utility>
 IgniteHub::IgniteHub(PlatformClient *client) : client_(client) {
     connect(client, &PlatformClient::ready, this, &IgniteHub::refresh);
     connect(client, &PlatformClient::disconnected, this, [this] {
-        busy_ = false;
+        operation_ = Operation::Idle;
+        message_.clear();
         install_.clear();
         offset_ = 0;
         progress_ = 0;
@@ -42,7 +44,9 @@ QString IgniteHub::permissionLabel(const QString &name) const {
     return name;
 }
 void IgniteHub::result(flint::Error e) {
-    busy_ = false;
+    operation_ = Operation::Idle;
+    install_.clear();
+    offset_ = 0;
     message_ = platformError(e);
     emit changed();
     if (e == flint::Error::ok) {
@@ -52,7 +56,7 @@ void IgniteHub::result(flint::Error e) {
     }
 }
 void IgniteHub::refresh() {
-    if (!client_->connected() || busy_)
+    if (!client_->connected() || busy())
         return;
     incoming_.clear();
     page(0, ++catalogRequest_);
@@ -184,7 +188,7 @@ void IgniteHub::grant(const QString &name, const QString &scope, bool enabled) {
     });
 }
 void IgniteHub::install(const QUrl &url) {
-    if (busy_ || !client_->connected())
+    if (busy() || !client_->connected())
         return;
     QFile file(url.toLocalFile());
     if (!url.isLocalFile() || !file.open(QIODevice::ReadOnly) || file.size() < 64 ||
@@ -208,7 +212,7 @@ void IgniteHub::install(const QUrl &url) {
         return;
     }
     install_ = file.readAll();
-    busy_ = true;
+    operation_ = Operation::Install;
     progress_ = 0;
     message_ = "Передача пакета…";
     emit changed();
@@ -230,7 +234,7 @@ void IgniteHub::install(const QUrl &url) {
     });
 }
 void IgniteHub::chunk() {
-    if (!busy_)
+    if (!installing())
         return;
     if (offset_ == uint32_t(install_.size())) {
         progress_ = 0.95;
@@ -238,7 +242,6 @@ void IgniteHub::chunk() {
         emit changed();
         client_->request(flint::Method::install_commit, {}, [this](auto e, auto) {
             progress_ = e == flint::Error::ok ? 1 : progress_;
-            install_.clear();
             result(e);
         });
         return;
@@ -264,25 +267,35 @@ void IgniteHub::chunk() {
         chunk();
     });
 }
+void IgniteHub::packageAction(flint::Method method, flint::Bytes payload) {
+    if (busy() || !client_->connected())
+        return;
+    operation_ = Operation::PackageAction;
+    progress_ = 0;
+    message_ = tr("Waiting for device confirmation…");
+    client_->request(method, std::move(payload), [this](auto e, auto) { result(e); });
+    if (busy())
+        emit changed();
+}
 void IgniteHub::launch(const QString &id, const QString &component) {
     flint::Writer w;
     w.text(id.toStdString());
     w.text(component.toStdString());
-    client_->request(flint::Method::launch, w.data, [this](auto e, auto) { result(e); });
+    packageAction(flint::Method::launch, std::move(w.data));
 }
 void IgniteHub::remove(const QString &id) {
     flint::Writer w;
     w.text(id.toStdString());
-    client_->request(flint::Method::remove, w.data, [this](auto e, auto) { result(e); });
+    packageAction(flint::Method::remove, std::move(w.data));
 }
 void IgniteHub::rollback(const QString &id) {
     flint::Writer w;
     w.text(id.toStdString());
-    client_->request(flint::Method::rollback, w.data, [this](auto e, auto) { result(e); });
+    packageAction(flint::Method::rollback, std::move(w.data));
 }
 void IgniteHub::setRole(int role, const QString &id, const QString &component) {
     flint::Writer w;
     w.n(role, 1);
     w.text((id + "/" + component).toStdString());
-    client_->request(flint::Method::role_set, w.data, [this](auto e, auto) { result(e); });
+    packageAction(flint::Method::role_set, std::move(w.data));
 }
