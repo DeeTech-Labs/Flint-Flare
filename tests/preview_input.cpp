@@ -134,9 +134,11 @@ int main(int argc, char **argv) {
         CHECK(!port.isEmpty());
 
         PlatformClient remote;
+        Preview remotePreview(&remote);
         remote.setAutoSyncTime(false);
         remote.connectUsb(port);
         CHECK(remote.localTrustChannel());
+        const auto initialRevision = remotePreview.revision();
         const auto capabilities =
             flint::CapDeclarative | flint::CapPackages | flint::CapLua | flint::CapAppApi;
         flint::Writer hello;
@@ -148,6 +150,23 @@ int main(int argc, char **argv) {
         CHECK(PlatformClientTestAccess::reply(
             remote, flint::Method::hello, flint::Error::ok, hello.data));
 
+        // A successful hello can still be followed by a temporary info failure.
+        CHECK(PlatformClientTestAccess::reply(remote, flint::Method::info, flint::Error::io_error));
+        CHECK(remote.connected() && remote.info().isEmpty());
+        FlintRender::Scene scene;
+        CHECK(scene.add(
+            {.kind = FlintRender::Rect, .w = int16_t(scene.width), .h = int16_t(scene.height),
+                .color = FlintRender::rgb(255, 0, 0)}));
+        flint::Bytes frame(FlintRender::MaxEncoded);
+        frame.resize(FlintRender::encode(scene, frame.data(), frame.size()));
+        CHECK(!frame.empty());
+        CHECK(waitFor([&] {
+            return PlatformClientTestAccess::reply(
+                remote, flint::Method::scene, flint::Error::ok, frame);
+        }));
+        CHECK(remotePreview.revision() == initialRevision + 1);
+
+        remote.refreshInfo();
         const auto reportApp = [&](std::string_view app, std::string_view component) {
             flint::Writer info;
             info.text(flint::DeviceProfile);
@@ -165,12 +184,11 @@ int main(int argc, char **argv) {
         CHECK(reportApp("example.counter", "main"));
         CHECK(remote.connected() && remote.info().value("active") == "example.counter");
 
-        Preview remotePreview(&remote);
         remotePreview.refresh();
         CHECK(PlatformClientTestAccess::reply(
             remote, flint::Method::package_read, flint::Error::io_error));
         CHECK(remotePreview.status() == platformError(flint::Error::io_error));
-        CHECK(remotePreview.revision() == 0);
+        CHECK(remotePreview.revision() == initialRevision + 1);
 
         QFile package(QStringLiteral(FLINT_COUNTER_PACKAGE));
         CHECK(package.open(QIODevice::ReadOnly));
@@ -185,27 +203,21 @@ int main(int argc, char **argv) {
         CHECK(PlatformClientTestAccess::reply(
             remote, flint::Method::package_read, flint::Error::ok, chunk.data));
 
-        FlintRender::Scene scene;
-        CHECK(scene.add(
-            {.kind = FlintRender::Rect, .w = int16_t(scene.width), .h = int16_t(scene.height),
-                .color = FlintRender::rgb(255, 0, 0)}));
-        flint::Bytes frame(FlintRender::MaxEncoded);
-        frame.resize(FlintRender::encode(scene, frame.data(), frame.size()));
-        CHECK(!frame.empty());
         CHECK(PlatformClientTestAccess::reply(remote, flint::Method::scene, flint::Error::ok, frame));
-        CHECK(remotePreview.revision() == 1 && remotePreview.image().pixel(4, 4) == qRgb(255, 0, 0));
+        CHECK(remotePreview.revision() == initialRevision + 2);
+        CHECK(remotePreview.image().pixel(4, 4) == qRgb(255, 0, 0));
 
         // Only a successful transfer can make the next refresh reuse the cached package.
         remotePreview.refresh();
         CHECK(PlatformClientTestAccess::reply(remote, flint::Method::scene, flint::Error::ok, frame));
-        CHECK(remotePreview.revision() == 2);
+        CHECK(remotePreview.revision() == initialRevision + 3);
 
         // The system scene is still available when the watch has no active package.
         remote.refreshInfo();
         CHECK(reportApp("", ""));
         remotePreview.refresh();
         CHECK(PlatformClientTestAccess::reply(remote, flint::Method::scene, flint::Error::ok, frame));
-        CHECK(remotePreview.revision() == 3);
+        CHECK(remotePreview.revision() == initialRevision + 4);
     }
 #endif
     puts("Qt preview input, generation, private state, scheduled save and disconnect: passed");

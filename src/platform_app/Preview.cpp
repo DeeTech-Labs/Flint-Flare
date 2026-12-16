@@ -36,8 +36,6 @@ void Preview::refresh() {
         return;
     }
     const auto info = client_->info();
-    if (info.isEmpty())
-        return;
     const auto active = info.value("active").toString();
     const auto component = info.value("component").toString();
     busy_ = true;
