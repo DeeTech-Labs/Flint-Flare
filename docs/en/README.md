@@ -1,162 +1,92 @@
 <p align="center">
-  <img src="../../.github/assets/readme-hero.en.svg" alt="Flint Flare — Your FlinT. Within reach." width="1280"/>
+  <img src="../../.github/assets/readme-hero.svg" width="960" alt="The silver Flint Flare mark on graphite with an amber glow">
+</p>
+
+<h1 align="center">Flint Flare</h1>
+
+<p align="center"><strong>The desktop companion for FlinT Spark: connect your watch, configure it, and try your Ignite apps.</strong></p>
+
+<p align="center">
+  <a href="https://github.com/DeeTech-Labs/Flint-Flare/actions/workflows/desktop-tests.yml"><img src="https://github.com/DeeTech-Labs/Flint-Flare/actions/workflows/desktop-tests.yml/badge.svg?branch=main" alt="Flint Flare desktop build and test status on main"></a>
+  &nbsp; <a href="../../LICENSE">PolyForm Noncommercial 1.0.0</a>
 </p>
 
 <p align="center">
-  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-PolyForm_NC-ff873e?style=flat-square&amp;labelColor=20242a" alt="PolyForm NC"/></a>
-  <img src="https://img.shields.io/badge/status-alpha-c4b7aa?style=flat-square&amp;labelColor=20242a" alt="alpha"/>
-  <img src="https://img.shields.io/badge/stack-Qt_6.5%2B-c4b7aa?style=flat-square&amp;labelColor=20242a" alt="COMPANION / QT QUICK"/>
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#build-from-source">Build</a> ·
+  <a href="#documentation">Documentation</a> ·
+  <a href="#license">License</a> ·
+  <a href="#contributors">Contributors</a> ·
+  <a href="../../README.md">Русский</a>
 </p>
-
-<p align="center">
-  <a href="#quick-start">Quick start</a> &nbsp; · &nbsp; <a href="#documentation">Documentation</a> &nbsp; · &nbsp; <a href="#license">License</a> &nbsp; · &nbsp; <a href="#contributors">Contributors</a>
-</p>
-
-<p align="center">
-  <a href="../../README.md">Русская версия</a> &nbsp; / &nbsp;
-  <a href="https://flint.deetech.ru/">Website</a> &nbsp; / &nbsp;
-  <a href="https://github.com/DeeTech-Labs">DeeTech Labs</a>
-</p>
-
----
 
 ## What it is
 
-**Flint Flare** is the companion application for **FlinT** devices running
-[FlinT OS](https://github.com/DeeTech-Labs/FlinT-OS), by **DeeTech Labs**.
-The first supported device is **FlinT Spark**. Device identity and advertised
-capabilities drive the connection, so the client can support future models.
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Built-in</h3>
-      <ul>
-        <li>USB and Bluetooth LE device discovery and connection</li>
-        <li>Device identity, component settings and runtime status</li>
-        <li>PC time synchronization</li>
-        <li>Ignite Hub · Studio · shared Runtime preview · per-app consent</li>
-      </ul>
-    </td>
-    <td width="50%" valign="top">
-      <h3>Stack</h3>
-      <ul>
-        <li>C++20 · Qt 6.5+</li>
-        <li>Qt Quick / QML · Quick Controls · Quick Dialogs</li>
-        <li>Qt Serial Port + Qt Bluetooth · asynchronous I/O</li>
-        <li>CMake · Linux / Windows / macOS targets</li>
-      </ul>
-    </td>
-  </tr>
-</table>
-
-Ignite Hub installs binary packages with resumable transfer, launches components, selects clock/theme/language providers, and manages application permissions. Studio compiles local projects; Preview and the disposable simulator use the same portable runtime as FlinT OS.
-
-The existing QML shell, theme, icons, fonts, effects, localization and tray integration are retained. Bounded Lua runs in the simulator and validated Spark firmware. Firmware updating is not implemented in Flare; background services use the shared Core with explicit grants/model limits; see the [shared implementation specification](../../platform/README.md). This revision was locally built/tested on Windows Qt6.12 MinGW; other OS and physical transport validation are separate.
-
----
+- **Connect your watch.** Choose USB or Bluetooth LE, see device details, and synchronize its clock.
+- **Manage Ignite apps.** Install `.ignit` packages, launch components, and select a watch face, theme, or language. Review, grant, and revoke permissions in Ignite Hub.
+- **Build and try your own app.** Studio compiles a local project into an `.ignit` package. Preview shows the watch screen, and the local simulator runs Ignite without a board.
+- **Check background services.** Diagnostics shows their state and lets you manage them on a compatible device or in the simulator.
 
 ## Quick start
 
-[User guide](USER-GUIDE.md) · [Audience index](INDEX.md) · [Developer guide](DEVELOPMENT.md).
+There is no prebuilt installer at present. Check [GitHub Releases](https://github.com/DeeTech-Labs/Flint-Flare/releases) for published builds or [build from source](#build-from-source).
 
-**Requirements:** Qt 6.5+ with Quick, Quick Controls, Quick Dialogs, Serial Port, Bluetooth, Widgets and Shader Tools (Linux also DBus);
-CMake 3.21+; a C++20 compiler. Python 3 and Pillow support the project compiler and integration tests.
+1. **Without a watch:** after launching Flare, choose **Start simulator** on the connection screen. Open Preview or try installing an `.ignit` through Ignite Hub. Stopping the simulator removes its temporary storage.
+2. **With a watch:** connect FlinT Spark using a data-capable USB cable and select its port. To use Bluetooth, follow the pairing steps below.
 
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
-cmake --build build --config Debug --parallel 2
-./build/Debug/flint_flare.exe # Windows Visual Studio
+### Build from source
+
+Use Git, CMake 3.21+, a C++20 compiler, Python 3.11+ with Pillow, and Qt 6.5+ with Quick, Quick Controls, Quick Dialogs, Serial Port, Bluetooth, Widgets, and Shader Tools (also DBus on Linux). Qt must match your compiler and architecture. For a non-system Qt installation, pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/kit` when configuring. If CMake selects the wrong Python, pass `-DPython3_EXECUTABLE=/path/to/python` pointing to the interpreter with Pillow installed.
+
+```sh
+git clone --recurse-submodules https://github.com/DeeTech-Labs/Flint-Flare.git
+cd Flint-Flare
+cmake -S . -B build/readme -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/readme --config Debug --parallel 2
+ctest --test-dir build/readme -C Debug -R '^desktop_offline$' --output-on-failure
 ```
 
-Windows Ninja/MinGW uses build/flint_flare.exe; Linux build/flint_flare; macOS single-config build/flint_flare.app/Contents/MacOS/flint_flare.
+| Build kit | Executable |
+| --- | --- |
+| Windows · Visual Studio | `build/readme/Debug/flint_flare.exe` |
+| Windows · Ninja or MinGW | `build/readme/flint_flare.exe` |
+| Linux | `build/readme/flint_flare` |
+| macOS · single-config generator | `build/readme/flint_flare.app/Contents/MacOS/flint_flare` |
 
-For a non-system Qt installation, pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/gcc_64`.
-In Qt Creator, open `CMakeLists.txt` and select a Qt6 kit. Platform-specific notes:
-[docs/BUILD.md](BUILD.md).
+`desktop_offline` exercises the actual Qt Quick application with a disposable simulator; it does not scan for or connect to USB or Bluetooth devices. In an existing checkout, run `git submodule update --init --recursive`. See the [build and full test guide](BUILD.md).
 
-<details>
-<summary><b>Connect a device</b></summary>
+## Connect a device
 
-1. Open Connection and select USB or Bluetooth LE. No device connection is started automatically.
-2. For a new BLE bond, connect USB first, open the pairing window, then connect BLE. Compare and confirm the code on both sides through the retained local USB channel.
-3. Flare checks the protocol, development contract revision, build identity and required capabilities before allowing application operations.
-4. Use the time-sync button or Ignite Hub to manage the connected device. A local simulator is available without hardware.
+1. On the connection screen, choose USB or Bluetooth LE. Flare does not connect automatically.
+2. For first-time BLE pairing, keep USB connected: open the pairing window, select the Bluetooth device, and confirm the matching code over the trusted USB channel.
+3. After the compatibility check, use Ignite Hub to manage apps or the overview to synchronize the clock.
 
-CPU/RAM sharing requires both the active Ignite's scoped permission and Flare's independent local policy. Preferences stay local; no startup service or background network upload is installed.
+CPU and RAM sharing needs both the active Ignite app's scoped permission and local consent in Flare. See the [full connection and permissions guide](USER-GUIDE.md).
 
-</details>
+## Status and scope
 
-<details>
-<summary><b>Offline verification</b></summary>
+Flare is in development. Its first supported device is **FlinT Spark** with a compatible [FlinT OS](https://github.com/DeeTech-Labs/FlinT-OS) build. CI builds and tests the desktop app on Windows, Linux, and macOS; it does not certify physical USB or Bluetooth on every setup. Flare neither flashes firmware nor provides a remote Ignite marketplace. Use the FlinT OS and ESP-IDF tools for firmware updates.
 
-```bash
-ctest --test-dir build --output-on-failure -C Debug
-QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ./build/Debug/flint_flare.exe # Visual Studio; Ninja/Linux/macOS: ./build/flint_flare --smoke
-```
+## Project layout
 
-The smoke test loads the actual QML application and a disposable local simulator. It does not scan for or connect to USB/BLE devices.
+`src/platform_app/` contains the application logic, `src/device/` contains Bluetooth and BlueZ integration, and `qml/` contains the Qt Quick interface. Icons, fonts, and effects are in `assets/`, `brand/`, and `shaders/`; interface translations are in `translations/`.
 
-</details>
-
-<details>
-<summary><b>Project layout</b></summary>
-
-```text
-flint_flare/
-├── src/                 # C++ entry point and application services
-│   ├── platform_app/    # device manager, Hub, Studio, Preview and Companion
-│   └── device/          # reusable Bluetooth / BlueZ hardware lifecycle
-├── platform/            # Flint IgniteSDK Git submodule (pinned commit)
-├── qml/                 # retained Qt Quick design system and adapted screens
-├── assets/              # icons and fonts
-├── shaders/             # visual effects
-├── translations/        # interface language catalogs
-├── docs/                # build, architecture and Companion contract
-├── brand/               # shared FlinT logo
-└── .github/             # CI, issue forms and code owners
-```
-
-</details>
-
----
+`platform/` pins the [Flint IgniteSDK](https://github.com/DeeTech-Labs/Flint-IgniteSDK) submodule, which provides the shared Core, Runtime, package formats, and compiler.
 
 ## Documentation
 
-- [Application logo, icons and animation](BRANDING.md).
-
-- [USB/BLE companion protocol](COMPANION-PROTOCOL.md) — binary v1 framing, compatibility checks and pairing trust.
-
-- [Build and run](BUILD.md) — Qt kits, platform paths and checks.
-- [Architecture](ARCHITECTURE.md) — UI, USB session and device capabilities.
-- [Shared platform](../../platform/README.md) — package format, runtime, permissions and explicit limits.
-- [Changelog](../../CHANGELOG.md) — development history.
-- [FlinT OS](https://github.com/DeeTech-Labs/FlinT-OS) — device firmware.
-
----
+- **For users:** [User guide](USER-GUIDE.md) · [Build and verify](BUILD.md) · [Documentation index](INDEX.md).
+- **For developers:** [Development](DEVELOPMENT.md) · [Architecture](ARCHITECTURE.md) · [Companion protocol](COMPANION-PROTOCOL.md) · [Localization](LOCALIZATION.md).
+- **About the project:** [Logo and icons](BRANDING.md) · [Changelog](../../CHANGELOG.md) · [Ecosystem website](https://flint.deetech.ru/) · [DeeTech Labs](https://github.com/DeeTech-Labs).
 
 ## Contributing
 
-[CONTRIBUTING.md](CONTRIBUTING.md) · [SUPPORT.md](SUPPORT.md) ·
-[SECURITY.md](SECURITY.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) ·
-[Discussions](https://github.com/DeeTech-Labs/Flint-Flare/discussions)
-
----
+[Contribution guide](CONTRIBUTING.md) · [Support](SUPPORT.md) · [Security](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [GitHub Discussions](https://github.com/DeeTech-Labs/Flint-Flare/discussions).
 
 ## License
 
-Copyright 2026 DeeTech Labs · [PolyForm Noncommercial 1.0.0](../../LICENSE) ·
-keep attribution in [NOTICE](../../NOTICE).
-
----
-
+Flint Flare is distributed under [PolyForm Noncommercial 1.0.0](../../LICENSE). An [additional permission](SDK-DEVELOPMENT-PERMISSION.md) covers developing free and commercial independent Ignite apps with Studio and Preview. See [licensing details](LICENSING.md) and [third-party notices](../../NOTICE).
 
 ## Contributors
 
-Thank you to everyone who contributes code, tests, bug reports, documentation and translations to **Flint Flare**.
-
-<a href="https://github.com/DeeTech-Labs/Flint-Flare/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=DeeTech-Labs/Flint-Flare" alt="Contributors to Flint Flare"/>
-</a>
-
-<p><sub>Flint Flare · Part of the FlinT ecosystem · Developed by DeeTech Labs</sub></p>
+Thanks to everyone who writes code, tests builds, reports bugs, and improves translations. [Contributors on GitHub](https://github.com/DeeTech-Labs/Flint-Flare/graphs/contributors).
