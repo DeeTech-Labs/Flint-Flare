@@ -1,5 +1,7 @@
 #include "platform_app/PlatformClient.h"
 #include "platform_app/Preview.h"
+#include <vector>
+
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -43,6 +45,24 @@ static bool contains(PlatformClient &client, std::string_view expected) {
     return std::string_view(reinterpret_cast<const char *>(scene.data), scene.used)
                .find(expected) != std::string_view::npos;
 }
+static bool matchesRenderer(PlatformClient &client, const QImage &actual) {
+    auto *core = client.simulator();
+    FlintRender::Scene scene;
+    if (!core || core->scene(scene) != flint::Error::ok || actual.size() != QSize(280, 240) ||
+        actual.format() != QImage::Format_RGB32)
+        return false;
+    QImage expected(actual.size(), QImage::Format_RGB32);
+    std::vector<uint16_t> pixels(size_t(expected.width()) * expected.height());
+    FlintRender::Canvas canvas(pixels.data(), expected.width(), expected.height());
+    core->paint(scene, canvas);
+    for (int y = 0; y < expected.height(); ++y)
+        for (int x = 0; x < expected.width(); ++x) {
+            const auto c = canvas.get(x, y);
+            expected.setPixel(x, y,
+                qRgb(((c >> 11) & 31) * 255 / 31, ((c >> 5) & 63) * 255 / 63, (c & 31) * 255 / 31));
+        }
+    return actual == expected;
+}
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setOrganizationName("Flint Tests");
@@ -74,6 +94,8 @@ int main(int argc, char **argv) {
     };
     CHECK(launch());
     CHECK(waitFor([&] { return contains(client, "Count: 0"); }));
+    preview.refresh();
+    CHECK(matchesRenderer(client, preview.image()));
     const auto oldGeneration = client.simulator()->runtime().generation();
     const auto oldRevision = preview.revision();
     CHECK(preview.sendInput("press", 1));

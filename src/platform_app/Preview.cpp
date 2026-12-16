@@ -172,12 +172,15 @@ void Preview::paint(const FlintRender::Scene &scene) {
         FlintRender::resourceMetrics = nullptr;
         FlintRender::resourceImage = nullptr;
     }
-    for (int y = 0; y < 240; ++y)
+    for (int y = 0; y < 240; ++y) {
+        const auto *source = pixels.data() + y * 280;
+        auto *row = reinterpret_cast<QRgb *>(image_.scanLine(y));
         for (int x = 0; x < 280; ++x) {
-            auto c = pixels[y * 280 + x];
-            image_.setPixel(x, y,
-                qRgb(((c >> 11) & 31) * 255 / 31, ((c >> 5) & 63) * 255 / 63, (c & 31) * 255 / 31));
+            const auto c = source[x];
+            row[x] = qRgb(
+                ((c >> 11) & 31) * 255 / 31, ((c >> 5) & 63) * 255 / 63, (c & 31) * 255 / 31);
         }
+    }
 }
 
 bool Preview::capture(const QUrl &url) {
