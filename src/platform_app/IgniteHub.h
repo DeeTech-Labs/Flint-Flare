@@ -65,5 +65,5 @@ private:
     void chunk();
     void packageAction(flint::Method method, flint::Bytes payload);
     void result(flint::Error error);
-    void permissionsRefresh();
+    void permissionsRefresh(bool preserveMutationError = false);
 };
