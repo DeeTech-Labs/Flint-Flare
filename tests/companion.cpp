@@ -312,5 +312,32 @@ int main(int argc, char **argv) {
     PlatformClientTestAccess::closing(client, [&] { closed = true; });
     CHECK(waitFor([&] { return closed; }));
     CHECK(client.diagnostics().value("session_close_timeouts").toULongLong() == 1);
+#ifdef Q_OS_LINUX
+    // A missing Bluetooth bus must not close an otherwise functioning watch session.
+    {
+        const auto unavailableBus = QByteArray("unix:path=") +
+            QFile::encodeName(preferences.filePath("no-bluetooth-bus"));
+        CHECK(qputenv("DBUS_SYSTEM_BUS_ADDRESS", unavailableBus));
+        QString scanError;
+        int disconnected = 0;
+        PlatformClient active;
+        active.setAutoSyncTime(false);
+        active.startSimulator();
+        CHECK(waitFor([&] { return active.connected(); }));
+        QObject::connect(&active, &PlatformClient::failure, &active,
+            [&](const QString &error) { scanError = error; });
+        QObject::connect(
+            &active, &PlatformClient::disconnected, &active, [&] { ++disconnected; });
+        active.scanBle();
+        CHECK(waitFor([&] { return !scanError.isEmpty(); }));
+        CHECK(disconnected == 0 && active.connected() && active.simulated());
+        CHECK(active.bleDevices().isEmpty());
+
+        bool answered = false;
+        active.request(flint::Method::info, {},
+            [&](auto error, auto) { answered = error == flint::Error::ok; });
+        CHECK(waitFor([&] { return answered; }));
+    }
+#endif
     puts("Companion demand, unsolicited events, pending requests and stale callbacks: passed");
 }
