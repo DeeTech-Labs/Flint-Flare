@@ -37,7 +37,7 @@ private:
     QString status_;
     bool busy_{};
     bool pollingActive_{true};
-    QString active_;
+    QString resourceKey_;
     flint::Bytes download_;
     uint32_t total_{};
     std::unique_ptr<QTemporaryDir> cache_;
@@ -47,7 +47,8 @@ private:
     uint64_t pressedGeneration_{};
     void clearResources();
     void scene();
-    void download();
+    void download(const QString &key);
+    void downloadFailed(flint::Error error);
     void paint(const FlintRender::Scene &scene);
 };
 class PreviewProvider : public QQuickImageProvider {

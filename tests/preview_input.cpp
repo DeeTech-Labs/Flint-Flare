@@ -8,6 +8,11 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <cstdio>
+#ifdef Q_OS_LINUX
+#include <cstdlib>
+#include <fcntl.h>
+#include <span>
+#endif
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x)) {                                                                                \
@@ -15,6 +20,21 @@
             return 1;                                                                              \
         }                                                                                          \
     } while (false)
+#ifdef Q_OS_LINUX
+struct PlatformClientTestAccess {
+    static bool reply(PlatformClient &client, flint::Method method, flint::Error error,
+        const flint::Bytes &payload = {}) {
+        if (!client.pending_ || client.pending_->frame.method != method)
+            return false;
+        flint::Writer reply;
+        reply.n(uint16_t(error), 2);
+        reply.raw(payload);
+        const auto frame = flint::encodeFrame({method, client.pending_->frame.id, true, reply.data});
+        client.receive(QByteArray(reinterpret_cast<const char *>(frame.data()), frame.size()), true);
+        return true;
+    }
+};
+#endif
 static bool waitFor(const std::function<bool()> &predicate, int milliseconds = 3000) {
     QEventLoop loop;
     QTimer poll, timeout;
@@ -102,5 +122,91 @@ int main(int argc, char **argv) {
     client.disconnectDevice();
     CHECK(!preview.sendInput("press", 1));
     CHECK(client.simulatorInput({flint::InputKind::press, 1, 1}) == flint::Error::not_supported);
+#ifdef Q_OS_LINUX
+    // Exercise the remote path through a real serial connection to a pseudo-terminal.
+    {
+        const int master = posix_openpt(O_RDWR | O_NOCTTY);
+        CHECK(master >= 0);
+        QFile peer;
+        CHECK(peer.open(master, QIODevice::ReadWrite, QFileDevice::AutoCloseHandle));
+        CHECK(grantpt(master) == 0 && unlockpt(master) == 0);
+        const auto port = QString::fromLocal8Bit(ptsname(master));
+        CHECK(!port.isEmpty());
+
+        PlatformClient remote;
+        remote.setAutoSyncTime(false);
+        remote.connectUsb(port);
+        CHECK(remote.localTrustChannel());
+        const auto capabilities =
+            flint::CapDeclarative | flint::CapPackages | flint::CapLua | flint::CapAppApi;
+        flint::Writer hello;
+        hello.n(flint::ProtocolVersion, 2);
+        hello.n(flint::ContractRevision);
+        hello.text("test-watch");
+        hello.text(flint::DeviceProfile);
+        hello.n(capabilities, 8);
+        CHECK(PlatformClientTestAccess::reply(
+            remote, flint::Method::hello, flint::Error::ok, hello.data));
+
+        const auto reportApp = [&](std::string_view app, std::string_view component) {
+            flint::Writer info;
+            info.text(flint::DeviceProfile);
+            info.text("test-watch");
+            info.n(48 * 1024);
+            info.n(0);
+            info.n(64 * 1024, 8);
+            info.text(app);
+            info.text(component);
+            info.n(1700000000, 8);
+            info.n(1, 8);
+            return PlatformClientTestAccess::reply(
+                remote, flint::Method::info, flint::Error::ok, info.data);
+        };
+        CHECK(reportApp("example.counter", "main"));
+        CHECK(remote.connected() && remote.info().value("active") == "example.counter");
+
+        Preview remotePreview(&remote);
+        remotePreview.refresh();
+        CHECK(PlatformClientTestAccess::reply(
+            remote, flint::Method::package_read, flint::Error::io_error));
+        CHECK(remotePreview.status() == platformError(flint::Error::io_error));
+        CHECK(remotePreview.revision() == 0);
+
+        QFile package(QStringLiteral(FLINT_COUNTER_PACKAGE));
+        CHECK(package.open(QIODevice::ReadOnly));
+        const auto file = package.readAll();
+        CHECK(!file.isEmpty());
+        const auto bytes = std::span<const uint8_t>(
+            reinterpret_cast<const uint8_t *>(file.constData()), size_t(file.size()));
+        flint::Writer chunk;
+        chunk.n(bytes.size());
+        chunk.raw(bytes);
+        remotePreview.refresh();
+        CHECK(PlatformClientTestAccess::reply(
+            remote, flint::Method::package_read, flint::Error::ok, chunk.data));
+
+        FlintRender::Scene scene;
+        CHECK(scene.add(
+            {.kind = FlintRender::Rect, .w = int16_t(scene.width), .h = int16_t(scene.height),
+                .color = FlintRender::rgb(255, 0, 0)}));
+        flint::Bytes frame(FlintRender::MaxEncoded);
+        frame.resize(FlintRender::encode(scene, frame.data(), frame.size()));
+        CHECK(!frame.empty());
+        CHECK(PlatformClientTestAccess::reply(remote, flint::Method::scene, flint::Error::ok, frame));
+        CHECK(remotePreview.revision() == 1 && remotePreview.image().pixel(4, 4) == qRgb(255, 0, 0));
+
+        // Only a successful transfer can make the next refresh reuse the cached package.
+        remotePreview.refresh();
+        CHECK(PlatformClientTestAccess::reply(remote, flint::Method::scene, flint::Error::ok, frame));
+        CHECK(remotePreview.revision() == 2);
+
+        // The system scene is still available when the watch has no active package.
+        remote.refreshInfo();
+        CHECK(reportApp("", ""));
+        remotePreview.refresh();
+        CHECK(PlatformClientTestAccess::reply(remote, flint::Method::scene, flint::Error::ok, frame));
+        CHECK(remotePreview.revision() == 3);
+    }
+#endif
     puts("Qt preview input, generation, private state, scheduled save and disconnect: passed");
 }
