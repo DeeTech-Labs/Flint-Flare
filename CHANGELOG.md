@@ -59,3 +59,4 @@ Application versions in `CMakeLists.txt` aim to follow
 
 - Keep the interface stable during background status polling.
 - Apply the device timezone when displaying its clock time.
+- Retry preview resources after a failed watch package transfer instead of rendering without the resources until reconnect.

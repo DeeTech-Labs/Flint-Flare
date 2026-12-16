@@ -20,7 +20,7 @@ Preview::Preview(PlatformClient *client)
     connect(client, &PlatformClient::disconnected, this, [this] {
         timer_.stop();
         busy_ = false;
-        active_.clear();
+        resourceKey_.clear();
         clearResources();
         image_.fill(QColor("#080d18"));
         ++revision_;
@@ -30,60 +30,70 @@ Preview::Preview(PlatformClient *client)
 void Preview::refresh() {
     if (!client_->connected() || busy_)
         return;
-    busy_ = true;
     if (client_->simulated()) {
+        busy_ = true;
         scene();
         return;
     }
-    auto active = client_->info().value("active").toString();
-    auto component = client_->info().value("component").toString();
-    auto key = active + "/" + component + "/" + client_->info().value("generation").toString();
-    if (key == active_) {
+    const auto info = client_->info();
+    const auto active = info.value("active").toString();
+    const auto component = info.value("component").toString();
+    busy_ = true;
+    if (active.isEmpty() || component.isEmpty()) {
+        resourceKey_.clear();
+        clearResources();
         scene();
         return;
     }
-    active_ = key;
+    const auto key = active + "/" + component + "/" + info.value("generation").toString();
+    if (key == resourceKey_) {
+        scene();
+        return;
+    }
+    resourceKey_.clear();
     download_.clear();
     total_ = 0;
     clearResources();
-    download();
+    download(key);
 }
-void Preview::download() {
+void Preview::downloadFailed(flint::Error error) {
+    download_.clear();
+    busy_ = false;
+    status_ = platformError(error);
+    emit changed();
+}
+void Preview::download(const QString &key) {
     flint::Writer w;
-    w.text(active_.section('/', 0, 0).toStdString());
+    w.text(key.section('/', 0, 0).toStdString());
     w.n(download_.size());
-    client_->request(flint::Method::package_read, w.data, [this](auto error, auto bytes) {
+    client_->request(flint::Method::package_read, w.data, [this, key](auto error, auto bytes) {
         if (error != flint::Error::ok) {
-            busy_ = false;
-            status_ = platformError(error);
-            emit changed();
+            downloadFailed(error);
             return;
         }
         flint::Reader r{bytes};
         auto total = r.n();
         if (!r.valid || total > flint::MaxPackageBytes || !total || (total_ && total_ != total) ||
             bytes.size() <= 4) {
-            busy_ = false;
-            active_.clear();
+            downloadFailed(flint::Error::invalid_package);
             return;
         }
         total_ = total;
         download_.insert(download_.end(), bytes.begin() + 4, bytes.end());
         if (download_.size() > total_) {
-            busy_ = false;
-            active_.clear();
+            downloadFailed(flint::Error::invalid_package);
             return;
         }
         if (download_.size() < total_) {
-            download();
+            download(key);
             return;
         }
         auto path = cache_->path() + "/preview.ignit";
         QFile file(path);
         if (!file.open(QIODevice::WriteOnly) ||
             file.write(reinterpret_cast<const char *>(download_.data()), download_.size()) !=
-                qint64(download_.size())) {
-            busy_ = false;
+                qint64(download_.size()) || !file.flush()) {
+            downloadFailed(flint::Error::io_error);
             return;
         }
         file.close();
@@ -96,23 +106,20 @@ void Preview::download() {
         if (error2 == flint::Error::ok)
             error2 = flint::validateApplication(resourcePackage_, manifest,
                 {48 * 1024, 4 * 1024 * 1024, 4096}, client_->capabilities());
-        const auto component = active_.section('/', 1, 1).toStdString();
+        const auto component = key.section('/', 1, 1).toStdString();
         if (error2 == flint::Error::ok &&
-            (manifest.id != active_.section('/', 0, 0).toStdString() ||
+            (manifest.id != key.section('/', 0, 0).toStdString() ||
                 std::none_of(manifest.components.begin(), manifest.components.end(),
                     [&](const auto &entry) { return entry.id == component; })))
             error2 = flint::Error::invalid_package;
-        if (error2 == flint::Error::ok)
-            resources_.bind(&resourcePackage_);
-        download_.clear();
         if (error2 != flint::Error::ok) {
             clearResources();
-            busy_ = false;
-            active_.clear();
-            status_ = platformError(error2);
-            emit changed();
+            downloadFailed(error2);
             return;
         }
+        resources_.bind(&resourcePackage_);
+        resourceKey_ = key;
+        download_.clear();
         scene();
     });
 }
