@@ -16,7 +16,7 @@ Diagnostics показывает установленные service components �
 
 ## Сборка и проверки
 
-Интеграция требует development contract SDK `0x20261115` и пересобранные пакеты FLM3 с явными budget, capabilities, permissions и logic каждого component. Старые root-поля отклоняются. Во Flare закреплён проверенный SDK commit `ee55ca1c0b0eda9367bc363f7b6a86e1a08250dd` в `platform/`. Инициализируйте submodule и используйте обычную конфигурацию по умолчанию:
+Интеграция требует development contract SDK `0x20261115` и пересобранные пакеты FLM3 с явными budget, capabilities, permissions и logic каждого component. Старые root-поля отклоняются. Во Flare закреплён проверенный SDK commit `1e3f6d5607b80b2e6ead0dbbd0d731398079485e` в `platform/`. Инициализируйте submodule и используйте обычную конфигурацию по умолчанию:
 
 ```powershell
 git submodule update --init --recursive
