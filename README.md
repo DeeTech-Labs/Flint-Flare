@@ -1,14 +1,24 @@
 <p align="center">
-  <img src=".github/assets/readme-hero.svg" width="960" alt="Серебристый знак Flint Flare на графитовом фоне с янтарным свечением">
+  <img src=".github/assets/readme-hero.svg" width="960" alt="Иллюстрация: серебристый знак Flare, окно предпросмотра Ignite и часы FlinT Spark">
 </p>
 
 <h1 align="center">Flint Flare</h1>
 
 <p align="center"><strong>Настольное приложение для FlinT Spark: подключите часы, настройте их и проверьте приложения Ignite.</strong></p>
 
+<p align="center"><sub>Иллюстрация симулятора и FlinT Spark. Это не скриншот приложения.</sub></p>
+
 <p align="center">
-  <a href="https://github.com/DeeTech-Labs/Flint-Flare/actions/workflows/desktop-tests.yml"><img src="https://github.com/DeeTech-Labs/Flint-Flare/actions/workflows/desktop-tests.yml/badge.svg?branch=main" alt="Статус сборки и тестов Flint Flare в ветке main"></a>
-  &nbsp; <a href="LICENSE">PolyForm Noncommercial 1.0.0</a>
+  <a href="https://github.com/DeeTech-Labs/Flint-Flare/actions/workflows/desktop-tests.yml"><img src="https://github.com/DeeTech-Labs/Flint-Flare/actions/workflows/desktop-tests.yml/badge.svg?branch=main" height="28" alt="Статус сборки и тестов Flint Flare в ветке main"></a>
+  <a href="#текущий-статус"><img src=".github/assets/readme/badge-platforms.svg" width="198" height="28" alt="Целевые платформы: Windows, Linux и macOS"></a>
+  <a href="#без-часов"><img src=".github/assets/readme/badge-simulator.svg" width="148" height="28" alt="Локальный симулятор без часов"></a>
+  <a href="docs/ru/INDEX.md"><img src=".github/assets/readme/badge-docs.svg" width="98" height="28" alt="Русская документация Flare"></a>
+  <a href="LICENSE"><img src=".github/assets/readme/badge-license.svg" width="125" height="28" alt="Лицензия PolyForm Noncommercial 1.0.0"></a>
+</p>
+
+<p align="center">
+  <a href="#без-часов"><img src=".github/assets/readme/entry-simulator.svg" width="380" alt="Без часов: попробовать локальный симулятор"></a>
+  <a href="#подключение-устройства"><img src=".github/assets/readme/entry-spark.svg" width="380" alt="С FlinT Spark: подключение по USB или Bluetooth LE"></a>
 </p>
 
 <p align="center">
@@ -31,8 +41,12 @@
 
 Готовых установщиков пока нет: [соберите Flare из исходников](#сборка-из-исходников). Страница публикаций: [GitHub Releases](https://github.com/DeeTech-Labs/Flint-Flare/releases).
 
-1. **Без часов:** после запуска в разделе подключения нажмите **Запустить симулятор**. Откройте Preview или попробуйте установить `.ignit` в Ignite Hub. При остановке симулятора его временное хранилище удаляется.
-2. **С часами:** подключите FlinT Spark кабелем USB с передачей данных и выберите порт. Если хотите использовать Bluetooth, начните сопряжение по инструкции ниже.
+### Без часов
+
+После запуска в разделе подключения нажмите **Запустить симулятор**. Откройте Preview или попробуйте установить `.ignit` в Ignite Hub. При остановке симулятора его временное хранилище удаляется.
+### С FlinT Spark
+
+Подключите FlinT Spark кабелем USB с передачей данных и выберите порт. Если хотите использовать Bluetooth, начните сопряжение по инструкции ниже.
 
 ### Сборка из исходников
 

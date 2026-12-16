@@ -1,47 +1,63 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="208" viewBox="0 0 960 208" role="img" aria-labelledby="title description">
-  <title id="title">Flint Flare</title>
-  <desc id="description">The silver Flint Flare mark on a graphite panel with a soft amber glow.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="294" viewBox="0 0 960 294" role="img" aria-labelledby="title description">
+  <title id="title">Flint Flare · Desktop companion</title>
+  <desc id="description">An original illustration of the silver Flare mark, a conceptual simulator window, and a FlinT Spark watch linked by an amber trace. Not an application screenshot.</desc>
   <defs>
-    <linearGradient id="graphite" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#20242c"/>
-      <stop offset="1" stop-color="#10141b"/>
+    <linearGradient id="backdrop" x2="1" y2="1">
+      <stop stop-color="#232a35"/>
+      <stop offset=".56" stop-color="#171b24"/>
+      <stop offset="1" stop-color="#11141b"/>
     </linearGradient>
-    <radialGradient id="ember">
-      <stop stop-color="#ff9b55" stop-opacity=".30"/>
-      <stop offset=".54" stop-color="#ff873e" stop-opacity=".13"/>
-      <stop offset="1" stop-color="#ff873e" stop-opacity="0"/>
+    <linearGradient id="bevel" x2="1" y2="1">
+      <stop stop-color="#3a414f"/>
+      <stop offset="1" stop-color="#191e28"/>
+    </linearGradient>
+    <linearGradient id="side" x2="1" y2="1">
+      <stop stop-color="#56606f"/>
+      <stop offset=".37" stop-color="#303640"/>
+      <stop offset="1" stop-color="#10131b"/>
+    </linearGradient>
+    <linearGradient id="glass" x2="1" y2="1">
+      <stop stop-color="#34303a"/>
+      <stop offset=".56" stop-color="#1b1c27"/>
+      <stop offset="1" stop-color="#141821"/>
+    </linearGradient>
+    <linearGradient id="amber" x2="1" y2="1">
+      <stop stop-color="#ffd4a1"/>
+      <stop offset=".56" stop-color="#ffa75a"/>
+      <stop offset="1" stop-color="#d86f32"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#ff994d" stop-opacity=".33"/>
+      <stop offset=".45" stop-color="#ff994d" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#ff994d" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="trace">
-      <stop stop-color="#ff9e55" stop-opacity="0"/>
-      <stop offset=".48" stop-color="#ff9e55" stop-opacity=".68"/>
-      <stop offset="1" stop-color="#ff9e55" stop-opacity="0"/>
-    </linearGradient>
-    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
-      <path d="M24 0H0V24" fill="none" stroke="#c3cbdc" stroke-opacity=".065"/>
+    <radialGradient id="shadow">
+      <stop stop-color="#06080d" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#06080d" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse">
+      <path d="M26 0H0v26" fill="none" stroke="#d6e2f2" stroke-opacity=".055"/>
     </pattern>
-    <clipPath id="plate">
-      <rect x="1" y="1" width="958" height="206" rx="19"/>
-    </clipPath>
+    <clipPath id="plate"><rect x="1" y="1" width="958" height="292" rx="22"/></clipPath>
   </defs>
-  <g clip-path="url(#plate)">
-    <path fill="url(#graphite)" d="M0 0h960v208H0z"/>
-    <path fill="url(#grid)" d="M0 0h960v208H0z"/>
-    <ellipse cx="480" cy="104" rx="320" ry="154" fill="url(#ember)"/>
-    <g fill="none" stroke="#ffb776">
-      <circle cx="480" cy="104" r="78" stroke-opacity=".35"/>
-      <circle cx="480" cy="104" r="91" stroke-opacity=".13"/>
-      <path d="M389 104H271l-15 15H117m454-15h118l15-15h139" stroke-opacity=".32"/>
-      <path d="M354 104h-32m284 0h32M480 13v13m0 156v13" stroke-opacity=".6"/>
+  <g clip-path="url(#plate)" font-family="system-ui,Segoe UI,Arial,sans-serif">
+    <path fill="url(#backdrop)" d="M0 0h960v294H0z"/>
+    <path fill="url(#grid)" d="M0 0h960v294H0z"/>
+    <ellipse cx="168" cy="146" rx="224" ry="172" fill="url(#halo)"/>
+    <ellipse cx="735" cy="189" rx="310" ry="143" fill="url(#halo)"/>
+    <g fill="none" stroke="#d6a16f" stroke-opacity=".22">
+      <path d="M15 261h204l28-28h75m396 0h140l32 28h55"/>
+      <path d="M38 57h41l15-15h115m575 1h65l25 25h63"/>
     </g>
-    <g fill="#ffab65">
-      <circle cx="117" cy="119" r="2" opacity=".75"/>
-      <circle cx="843" cy="89" r="2" opacity=".75"/>
-      <circle cx="389" cy="104" r="2.25"/>
-      <circle cx="571" cy="104" r="2.25"/>
-    </g>
-    <path d="M0 206h960" stroke="url(#trace)" stroke-width="2"/>
+    <ellipse cx="174" cy="237" rx="125" ry="26" fill="url(#shadow)"/>
+    <circle cx="173" cy="144" r="91" fill="#12141b" stroke="#453c3c"/>
+    <circle cx="168" cy="139" r="89" fill="url(#bevel)" stroke="#8c6853"/>
+    <circle cx="168" cy="139" r="81" fill="#1c1e28" stroke="#6d5546"/>
+    <circle cx="168" cy="139" r="71" fill="none" stroke="#b48b66" stroke-opacity=".32" stroke-dasharray="2 5"/>
+    <path d="M93 168a81 81 0 0 0 120 37" fill="none" stroke="url(#amber)" stroke-opacity=".74" stroke-width="2"/>
+    <circle cx="93" cy="168" r="3" fill="#ffbd7b"/>
     <!-- The mark below is copied unchanged from brand/flare-logo.svg. -->
-    <g transform="translate(373 2) scale(.171)">
+    <g transform="translate(76 49) scale(.148)">
   <g id="flare-mark">
     <g id="flare-left">
       <path id="left-silhouette" fill="#b2b3b7" d="M480 493 C466 548 450 590 456 616 C473 690 521 769 568 827 L620 1008 L397 827 L331 682 Z" />
@@ -72,6 +88,53 @@
     </g>
   </g>
     </g>
+    <path d="M300 250h367l43-30h44m-491-82h35" fill="none" stroke="#ff9a52" stroke-opacity=".19" stroke-width="9" stroke-linecap="round"/>
+    <path d="M300 250h367l43-30h44m-491-82h35" fill="none" stroke="#ef9d62" stroke-width="1.8" stroke-linecap="round"/>
+    <circle cx="300" cy="250" r="3" fill="#ffad62"/>
+
+    <!-- Stylized desktop preview, not a copy of the application interface. -->
+    <ellipse cx="530" cy="244" rx="248" ry="42" fill="url(#shadow)"/>
+    <rect x="303" y="52" width="432" height="184" rx="20" fill="#080b11" stroke="#515a69"/>
+    <rect x="292" y="42" width="432" height="184" rx="20" fill="url(#bevel)" stroke="#788091"/>
+    <rect x="298" y="48" width="420" height="172" rx="15" fill="#161b25" stroke="#3e475a"/>
+    <path d="M298 80h420" stroke="#3c4453"/>
+    <g fill="#797e8d">
+      <circle cx="314" cy="64" r="3"/><circle cx="325" cy="64" r="3"/><circle cx="336" cy="64" r="3"/>
+    </g>
+    <path d="M609 65h94" stroke="#f1a566" stroke-opacity=".68" stroke-linecap="round"/>
+    <text x="352" y="69" fill="#ecedf5" font-size="12" font-weight="700" letter-spacing="2">IGNITE PREVIEW</text>
+    <rect x="309" y="91" width="110" height="116" rx="11" fill="#1d2330" stroke="#363f50"/>
+    <rect x="320" y="103" width="88" height="21" rx="6" fill="#483025" stroke="#a97449"/>
+    <circle cx="330" cy="113.5" r="3" fill="#ffc181"/>
+    <path d="M342 114h53" stroke="#f7bb88" stroke-width="2" stroke-linecap="round"/>
+    <g fill="none" stroke="#687187" stroke-width="2" stroke-linecap="round">
+      <path d="M323 139h67m-67 14h49m-49 15h56m-56 15h35"/>
+    </g>
+    <rect x="429" y="91" width="276" height="116" rx="11" fill="#121620" stroke="#3d4656"/>
+    <rect x="477" y="99" width="169" height="97" rx="13" fill="url(#glass)" stroke="#615b6e"/>
+    <path d="M489 179h145m-145-63h145" stroke="#a88770" stroke-opacity=".28"/>
+    <circle cx="562" cy="148" r="34" fill="#181c27" stroke="#655465"/>
+    <circle cx="562" cy="148" r="27" fill="none" stroke="#f6ab72" stroke-opacity=".61" stroke-width="1.25" stroke-dasharray="1.2 3"/>
+    <path d="M562 148v-16m0 16 15 9" fill="none" stroke="#ffd298" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="562" cy="148" r="3.5" fill="#ffbd78"/>
+    <g fill="#a0a8bc"><circle cx="492" cy="187" r="2"/><circle cx="500" cy="187" r="2"/></g>
+
+    <!-- FlinT Spark, rendered as a simplified hardware silhouette. -->
+    <ellipse cx="808" cy="257" rx="115" ry="28" fill="url(#shadow)"/>
+    <rect x="751" y="112" width="125" height="117" rx="27" fill="#0a0e17" stroke="#535868"/>
+    <rect x="742" y="104" width="125" height="117" rx="27" fill="url(#side)" stroke="#7f8795"/>
+    <rect x="748" y="110" width="113" height="105" rx="22" fill="#131822" stroke="#566173"/>
+    <rect x="755" y="117" width="99" height="91" rx="17" fill="url(#glass)" stroke="#997351"/>
+    <path d="M761 135q0-12 12-12h63" fill="none" stroke="#f1ae72" stroke-opacity=".51"/>
+    <path d="M767 185c13 4 20 0 28-5 12-8 27-4 42-19l12-12" fill="none" stroke="#e99a5d" stroke-width="2" stroke-linecap="round"/>
+    <path d="M767 192h70" fill="none" stroke="#647086" stroke-linecap="round"/>
+    <path d="M766 137h44" fill="none" stroke="#d6c9c5" stroke-width="3" stroke-linecap="round"/>
+    <path d="M766 147h32" fill="none" stroke="#8a8fa3" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="836" cy="130" r="3" fill="#ffb86f"/>
+    <circle cx="748" cy="220" r="3.2" fill="#ffd0a0"/>
+    <text x="747" y="247" fill="#e9b990" font-size="11" font-weight="700" letter-spacing="2.6">FLINT SPARK</text>
+
+    <path d="M0 292h960" stroke="#ffad6b" stroke-opacity=".4"/>
   </g>
-  <rect x=".75" y=".75" width="958.5" height="206.5" rx="19.25" fill="none" stroke="#746052" stroke-opacity=".75"/>
+  <rect x=".75" y=".75" width="958.5" height="292.5" rx="22.25" fill="none" stroke="#8c7465" stroke-opacity=".78"/>
 </svg>

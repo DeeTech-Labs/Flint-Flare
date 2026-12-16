@@ -1,14 +1,24 @@
 <p align="center">
-  <img src="../../.github/assets/readme-hero.svg" width="960" alt="The silver Flint Flare mark on graphite with an amber glow">
+  <img src="../../.github/assets/readme-hero.svg" width="960" alt="Illustration of the silver Flare mark, an Ignite preview window, and a FlinT Spark watch">
 </p>
 
 <h1 align="center">Flint Flare</h1>
 
 <p align="center"><strong>The desktop companion for FlinT Spark: connect your watch, configure it, and try your Ignite apps.</strong></p>
 
+<p align="center"><sub>Concept illustration: the simulator and FlinT Spark. Not an application screenshot.</sub></p>
+
 <p align="center">
-  <a href="https://github.com/DeeTech-Labs/Flint-Flare/actions/workflows/desktop-tests.yml"><img src="https://github.com/DeeTech-Labs/Flint-Flare/actions/workflows/desktop-tests.yml/badge.svg?branch=main" alt="Flint Flare desktop build and test status on main"></a>
-  &nbsp; <a href="../../LICENSE">PolyForm Noncommercial 1.0.0</a>
+  <a href="https://github.com/DeeTech-Labs/Flint-Flare/actions/workflows/desktop-tests.yml"><img src="https://github.com/DeeTech-Labs/Flint-Flare/actions/workflows/desktop-tests.yml/badge.svg?branch=main" height="28" alt="Flint Flare desktop build and test status on main"></a>
+  <a href="#status-and-scope"><img src="../../.github/assets/readme/badge-platforms.svg" width="198" height="28" alt="Desktop targets: Windows, Linux, and macOS"></a>
+  <a href="#without-a-watch"><img src="../../.github/assets/readme/badge-simulator.svg" width="148" height="28" alt="Offline simulator, no watch needed"></a>
+  <a href="INDEX.md"><img src="../../.github/assets/readme/badge-docs.svg" width="98" height="28" alt="Flare documentation"></a>
+  <a href="../../LICENSE"><img src="../../.github/assets/readme/badge-license.svg" width="125" height="28" alt="PolyForm Noncommercial 1.0.0 license"></a>
+</p>
+
+<p align="center">
+  <a href="#without-a-watch"><img src="../../.github/assets/readme/entry-simulator.svg" width="380" alt="Without a watch: try the local simulator"></a>
+  <a href="#connect-a-device"><img src="../../.github/assets/readme/entry-spark.svg" width="380" alt="With FlinT Spark: connect over USB or Bluetooth LE"></a>
 </p>
 
 <p align="center">
@@ -31,8 +41,12 @@
 
 There is no prebuilt installer at present. Check [GitHub Releases](https://github.com/DeeTech-Labs/Flint-Flare/releases) for published builds or [build from source](#build-from-source).
 
-1. **Without a watch:** after launching Flare, choose **Start simulator** on the connection screen. Open Preview or try installing an `.ignit` through Ignite Hub. Stopping the simulator removes its temporary storage.
-2. **With a watch:** connect FlinT Spark using a data-capable USB cable and select its port. To use Bluetooth, follow the pairing steps below.
+### Without a watch
+
+After launching Flare, choose **Start simulator** on the connection screen. Open Preview or try installing an `.ignit` through Ignite Hub. Stopping the simulator removes its temporary storage.
+### With a watch
+
+Connect FlinT Spark using a data-capable USB cable and select its port. To use Bluetooth, follow the pairing steps below.
 
 ### Build from source
 
