@@ -30,6 +30,7 @@
             "Cannot read Ignit (limit 4 KB)": "Cannot read Ignit (limit 4 KB)"
         },
         "IgniteHub": {
+            "Waiting for device confirmation…": "Waiting for device confirmation…",
             "Verifying and activating package…": "Verifying and activating package…",
             "Motion sensor": "Motion sensor",
             "Ambient light": "Ambient light",

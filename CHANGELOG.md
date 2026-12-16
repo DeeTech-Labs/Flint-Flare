@@ -40,6 +40,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+- Prevent launch, role changes, rollback and removal from interrupting an Ignite installation or reporting success before the device confirms activation.
 - Translate shared protocol errors in the selected interface language and preserve background service status messages across language changes.
 - Stop diagnostic demand when its page/window becomes inactive or transport disconnects; do not resume session telemetry after reconnect.
 - Recheck authoritative settings after a partial mutation failure while retaining the original error; never present failed grant/settings operations as successful.

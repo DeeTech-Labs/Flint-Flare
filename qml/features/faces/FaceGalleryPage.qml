@@ -12,6 +12,7 @@ AppPage {
         return hub.permissionLabel(name);
     }
     property alias currentTab: tabs.currentIndex
+    readonly property bool canManagePackages: client.connected && !hub.busy
     positionKey: String(currentTab)
     SectionTabs {
         id: tabs
@@ -121,20 +122,21 @@ AppPage {
         }
         ProgressBar {
             visible: hub.busy
+            indeterminate: hub.busy && !hub.installing
             value: hub.progress
             Layout.preferredWidth: 120
         }
         AppButton {
             iconName: "sync"
             text: qsTr("Refresh")
-            available: client.connected && !hub.busy
+            available: page.canManagePackages
             onClicked: hub.refresh()
         }
         AppButton {
             iconName: "save"
             text: qsTr("Install Ignite")
             primary: true
-            available: client.connected && !hub.busy
+            available: page.canManagePackages
             onClicked: install.open()
         }
     }
@@ -183,6 +185,7 @@ AppPage {
                             AppButton {
                                 text: modelData.type === 3 ? qsTr("Apply theme") : modelData.type === 4 ? qsTr("Use language") : qsTr("Open %1").arg(modelData.id)
                                 iconName: "play"
+                                available: page.canManagePackages
                                 onClicked: {
                                     if (modelData.type === 3)
                                         hub.setRole(4, packageCard.modelData.id, modelData.id);
@@ -196,6 +199,7 @@ AppPage {
                                 visible: modelData.type === 2
                                 text: qsTr("Use as clock")
                                 iconName: "watch"
+                                available: page.canManagePackages
                                 onClicked: hub.setRole(1, packageCard.modelData.id, modelData.id)
                             }
                         }
@@ -209,12 +213,14 @@ AppPage {
                         visible: !packageCard.modelData.factory
                         iconName: "left"
                         text: qsTr("Roll back")
+                        available: page.canManagePackages
                         onClicked: hub.rollback(packageCard.modelData.id)
                     }
                     AppButton {
                         visible: !packageCard.modelData.factory
                         iconName: "close"
                         text: qsTr("Remove")
+                        available: page.canManagePackages
                         onClicked: {
                             removal.packageId = packageCard.modelData.id;
                             removal.open();

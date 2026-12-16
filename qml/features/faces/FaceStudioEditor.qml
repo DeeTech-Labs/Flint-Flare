@@ -68,7 +68,7 @@ AppCard {
             AppButton {
                 iconName: "save"
                 text: qsTr("Install build")
-                available: client.connected && !studio.busy && studio.output.toString().length > 0
+                available: client.connected && !hub.busy && !studio.busy && studio.output.toString().length > 0
                 onClicked: hub.install(studio.output)
             }
         }
