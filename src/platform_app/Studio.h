@@ -27,5 +27,5 @@ private:
     QProcess process_;
     QTemporaryDir tools_;
     QString message_;
-    QUrl output_;
+    QUrl output_, pendingOutput_;
 };
