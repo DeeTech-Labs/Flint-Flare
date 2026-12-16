@@ -9,6 +9,7 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
+- Reduce desktop preview pixel conversion overhead without changing rendered frames or captures.
 - Pin the SDK fix that refreshes dispatch time after autostart loading, preventing an immediate invalid_state fault on advancing real clocks; stopped instances report zero current memory.
 - Integrate optional SDK text boxes and explicit system/example layouts with development contract `0x20261115`; rebuild matching firmware, desktop tools and packages together. Unbounded text remains available to application authors.
 - Refresh RU/EN onboarding, build/test/contributor routes, user recovery and extension guides against the implemented shared SDK contract.
