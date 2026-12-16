@@ -223,7 +223,7 @@ void PlatformClient::connectBle(const QString &address) {
         return;
     }
     if (serial_.isOpen()) {
-        ++generation_;
+        const auto generation = ++generation_;
         // Retain the authenticated local USB channel for numeric comparison.
         timeout_.stop();
         installTimeout_.stop();
@@ -235,7 +235,12 @@ void PlatformClient::connectBle(const QString &address) {
         parser_.reset();
         usbParser_.reset();
         info_.clear();
+        resetTimeSync();
+        if (generation != generation_)
+            return;
         emit disconnected();
+        if (generation != generation_)
+            return;
     } else {
         resetConnection([this, address] { openBle(address); });
         return;
@@ -244,7 +249,10 @@ void PlatformClient::connectBle(const QString &address) {
 }
 void PlatformClient::openBle(const QString &address) {
     ensureBle();
+    const auto generation = generation_;
     ble_->open(address);
+    if (generation != generation_) // Opening can fail synchronously.
+        return;
     status_ = "Подключение BLE…";
     emit changed();
 }

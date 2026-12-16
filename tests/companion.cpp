@@ -10,6 +10,10 @@
 #include <QThread>
 #include <QTimer>
 #include <cstdio>
+#ifdef Q_OS_LINUX
+#include <cstdlib>
+#include <fcntl.h>
+#endif
 
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
@@ -73,6 +77,51 @@ int main(int argc, char **argv) {
     QTemporaryDir preferences;
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, preferences.path());
+
+#ifdef Q_OS_LINUX
+    // A pseudo-terminal exercises the real USB handoff without a watch or a BLE scan.
+    {
+        const int master = posix_openpt(O_RDWR | O_NOCTTY);
+        CHECK(master >= 0);
+        QFile peer;
+        CHECK(peer.open(master, QIODevice::ReadWrite, QFileDevice::AutoCloseHandle));
+        CHECK(grantpt(master) == 0 && unlockpt(master) == 0);
+        const auto port = QString::fromLocal8Bit(ptsname(master));
+        CHECK(!port.isEmpty());
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        client.connectUsb(port);
+        CHECK(client.localTrustChannel());
+        flint::Writer hello;
+        hello.n(flint::ProtocolVersion, 2);
+        hello.n(flint::ContractRevision);
+        hello.text("test-usb");
+        hello.text(flint::DeviceProfile);
+        hello.n(flint::CapPackages | flint::CapDeclarative, 8);
+        PlatformClientTestAccess::reply(client, flint::Error::ok, hello.data);
+        CHECK(client.connected());
+        client.syncTime();
+        CHECK(client.timeSyncBusy());
+
+        bool handoff = false, syncStillPending = false;
+        QString failure;
+        QObject::connect(&client, &PlatformClient::disconnected, &client, [&] {
+            if (client.localTrustChannel()) {
+                handoff = true;
+                syncStillPending = client.timeSyncBusy();
+            }
+        });
+        QObject::connect(&client, &PlatformClient::failure, &client,
+            [&](const QString &error) { failure = error; });
+        client.connectBle("not-in-scan");
+        CHECK(handoff);
+        CHECK(!syncStillPending);
+        CHECK(!client.connected() && !client.connecting());
+        CHECK(!failure.isEmpty());
+        CHECK(client.status() == failure);
+    }
+#endif
+
     // Synchronization is acknowledged, deduplicated, and scoped to the connection.
     {
         PlatformClient syncClient;
