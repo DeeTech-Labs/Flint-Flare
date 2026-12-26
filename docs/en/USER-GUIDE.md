@@ -20,6 +20,9 @@ Disabled device Bluetooth needs USB to enable again. Re-pairing cannot fix a con
 
 Ignite Hub installed tab → Install Ignite → .ignit. Compile JSON first in Studio or
 [SDK CLI](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/APP-QUICKSTART.md).
+Choose a separate `.ignit` output file. Studio rejects attempts to overwrite the project JSON
+or its input files. After switching projects, successfully build the newly selected project
+before using `Install build`.
 Wait for confirmed completion: transfer100% is not verification/publication. After disconnect,
 reread catalog/version; lost ACK may follow durable installation. Select/launch component;
 clock/theme/locale are role selections. Install/UI launch do not start services automatically.

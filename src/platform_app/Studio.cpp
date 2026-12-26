@@ -7,7 +7,11 @@ Studio::Studio(QObject *parent) : QObject(parent) {
         QFile::copy(QString(":/sdk/") + name, tools_.path() + "/" + name);
     connect(&process_, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         const auto diagnostic = QString::fromUtf8(process_.readAllStandardError()).trimmed();
-        if (status == QProcess::NormalExit && code == 0 && !pendingOutput_.isEmpty()) {
+        if (pendingOutput_.isEmpty()) {
+            emit changed(); // The previous project finished. Only busy has changed.
+            return;
+        }
+        if (status == QProcess::NormalExit && code == 0) {
             output_ = pendingOutput_;
             message_ = "Ignite собран";
         } else if (!diagnostic.isEmpty()) {
@@ -21,15 +25,34 @@ Studio::Studio(QObject *parent) : QObject(parent) {
         emit changed();
     });
     connect(&process_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (!pendingOutput_.isEmpty())
+            message_ = process_.errorString();
         if (error == QProcess::FailedToStart)
             pendingOutput_.clear();
-        message_ = process_.errorString();
         emit changed();
     });
+}
+Studio::~Studio() {
+    // Stopping the compiler can emit errorOccurred and finished synchronously.
+    process_.disconnect(this);
+    if (busy()) {
+        process_.kill();
+        process_.waitForFinished();
+    }
+}
+void Studio::setProject(const QUrl &project) {
+    if (project_ == project)
+        return;
+    project_ = project;
+    output_.clear();
+    pendingOutput_.clear();
+    message_.clear();
+    emit changed();
 }
 void Studio::build(const QUrl &source, const QUrl &output) {
     if (busy())
         return;
+    project_ = source;
     output_.clear();
     if (!source.isLocalFile() || !output.isLocalFile() ||
         !QFileInfo::exists(source.toLocalFile())) {

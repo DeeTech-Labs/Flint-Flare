@@ -9,6 +9,11 @@
 #include <flint/storage.h>
 #include <iostream>
 
+static QByteArray readFile(const QString &path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+}
+
 int main(int argc, char **argv) {
     QCoreApplication application(argc, argv);
     if (argc != 2)
@@ -17,7 +22,32 @@ int main(int argc, char **argv) {
     if (!directory.isValid())
         return 1;
     Studio studio;
+    // Only exercise an overlapping output on a disposable copy of the working project.
+    const QFileInfo example(QString::fromUtf8(argv[1]));
+    const auto source = directory.filePath(example.fileName());
+    if (!QFile::copy(example.filePath(), source))
+        return 1;
+    for (const auto &image : example.dir().entryList({"*.png"}, QDir::Files)) {
+        if (!QFile::copy(example.dir().filePath(image), directory.filePath(image)))
+            return 1;
+    }
+    const auto project = readFile(source);
     const auto output = directory.filePath("icons.ignit");
+    // Closing Flare while the compiler runs must not deliver changes from a dying Studio.
+    bool changedDuringShutdown = false;
+    {
+        Studio closing;
+        closing.build(QUrl::fromLocalFile(source),
+            QUrl::fromLocalFile(directory.filePath("interrupted.ignit")));
+        if (!closing.busy())
+            return 1;
+        QObject::connect(
+            &closing, &Studio::changed, &application, [&] { changedDuringShutdown = true; });
+    }
+    if (changedDuringShutdown) {
+        std::cerr << "Studio notified listeners while shutting down the compiler\n";
+        return 1;
+    }
     QEventLoop loop;
     QTimer timeout;
     timeout.setSingleShot(true);
@@ -26,11 +56,18 @@ int main(int argc, char **argv) {
         if (!studio.busy())
             loop.quit();
     });
-    studio.build(QUrl::fromLocalFile(QString::fromUtf8(argv[1])), QUrl::fromLocalFile(output));
-    if (studio.busy()) {
-        timeout.start(15000);
-        loop.exec();
-    }
+    const auto waitForBuild = [&] {
+        if (studio.busy()) {
+            timeout.start(15000);
+            loop.exec();
+            timeout.stop();
+        }
+    };
+    const auto build = [&](const QString &input, const QString &destination) {
+        studio.build(QUrl::fromLocalFile(input), QUrl::fromLocalFile(destination));
+        waitForBuild();
+    };
+    build(source, output);
     if (studio.busy() || !QFileInfo::exists(output)) {
         std::cerr << studio.message().toStdString() << '\n';
         return 1;
@@ -50,14 +87,30 @@ int main(int argc, char **argv) {
         return 1;
     if (studio.output() != QUrl::fromLocalFile(output))
         return 1;
+    file.close();
+    const auto previousPackage = readFile(output);
+    if (project.isEmpty() || previousPackage.isEmpty())
+        return 1;
+    build(source, source);
+    if (readFile(source) != project || studio.busy() || !studio.output().isEmpty() ||
+        !studio.message().contains("output must not overwrite the source project")) {
+        std::cerr << "Studio did not protect the source project: " << studio.message().toStdString()
+                  << '\n';
+        return 1;
+    }
+    // A real rebuild into a separate existing package is still allowed.
+    build(source, output);
+    if (studio.busy() || studio.output() != QUrl::fromLocalFile(output) ||
+        readFile(output) != previousPackage)
+        return 1;
     // A failed rebuild must never offer a pre-existing package as the new result.
     const auto originalPath = qgetenv("PATH");
     const auto emptyPath = directory.filePath("no-python");
     if (!QDir().mkpath(emptyPath) || !qputenv("PATH", QFile::encodeName(emptyPath)))
         return 1;
-    studio.build(QUrl::fromLocalFile(QString::fromUtf8(argv[1])), QUrl::fromLocalFile(output));
+    studio.build(QUrl::fromLocalFile(source), QUrl::fromLocalFile(output));
     qputenv("PATH", originalPath);
-    if (studio.busy() || !studio.output().isEmpty() || !QFileInfo::exists(output)) {
+    if (studio.busy() || !studio.output().isEmpty() || readFile(output) != previousPackage) {
         std::cerr << "Studio offered an old package after a failed rebuild: "
                   << studio.message().toStdString() << '\n';
         return 1;
@@ -67,13 +120,27 @@ int main(int argc, char **argv) {
     if (!invalid.open(QIODevice::WriteOnly) || invalid.write("{}") != 2)
         return 1;
     invalid.close();
-    studio.build(QUrl::fromLocalFile(invalid.fileName()), QUrl::fromLocalFile(output));
-    if (studio.busy()) {
-        timeout.start(15000);
-        loop.exec();
-    }
+    build(invalid.fileName(), output);
     if (studio.busy() || !studio.output().isEmpty() || studio.message().isEmpty() ||
-        !QFileInfo::exists(output))
+        readFile(output) != previousPackage)
+        return 1;
+    // Switching projects invalidates both completed and in-flight results.
+    const auto selected = QUrl::fromLocalFile(source);
+    const auto other = QUrl::fromLocalFile(invalid.fileName());
+    build(source, output);
+    studio.setProject(selected);
+    if (studio.busy() || studio.output() != QUrl::fromLocalFile(output))
+        return 1;
+    studio.setProject(other);
+    if (studio.project() != other || !studio.output().isEmpty() || !studio.message().isEmpty())
+        return 1;
+    studio.build(selected, QUrl::fromLocalFile(output));
+    if (!studio.busy() || studio.project() != selected)
+        return 1;
+    studio.setProject(other);
+    waitForBuild();
+    if (studio.busy() || studio.project() != other || !studio.output().isEmpty() ||
+        !studio.message().isEmpty() || readFile(output) != previousPackage)
         return 1;
     std::cout << "Bundled Studio compiler built and validated real icon resources\n";
 }
