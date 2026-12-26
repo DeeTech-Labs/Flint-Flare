@@ -10,6 +10,7 @@ AppCard {
         id: project
         title: qsTr("Select Ignite project")
         nameFilters: ["JSON (*.json)"]
+        onAccepted: studio.project = selectedFile
     }
     FileDialog {
         id: output
@@ -17,7 +18,7 @@ AppCard {
         fileMode: FileDialog.SaveFile
         nameFilters: ["Ignite (*.ignit)"]
         defaultSuffix: "ignit"
-        onAccepted: studio.build(project.selectedFile, selectedFile)
+        onAccepted: studio.build(studio.project, selectedFile)
     }
     ColumnLayout {
         id: content
@@ -45,7 +46,7 @@ AppCard {
             Layout.fillWidth: true
         }
         Caption {
-            text: project.selectedFile.toString()
+            text: studio.project.toString()
             Layout.fillWidth: true
         }
         Flow {
@@ -62,7 +63,7 @@ AppCard {
                 text: qsTr("Build Ignite")
                 primary: true
                 busy: studio.busy
-                available: project.selectedFile.toString().length > 0
+                available: studio.project.toString().length > 0
                 onClicked: output.open()
             }
             AppButton {

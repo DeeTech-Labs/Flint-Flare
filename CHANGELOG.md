@@ -9,7 +9,7 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
-- Update IgniteSDK to `9808234` for package recovery, rendering, validation and reliable IPC completion notifications when the event queue fills.
+- Update IgniteSDK to `80718d7` for package recovery, rendering, validation and reliable IPC completion notifications when the event queue fills.
 - Reduce desktop preview pixel conversion overhead without changing rendered frames or captures.
 - Pin the SDK fix that refreshes dispatch time after autostart loading, preventing an immediate invalid_state fault on advancing real clocks; stopped instances report zero current memory.
 - Integrate optional SDK text boxes and explicit system/example layouts with development contract `0x20261115`; rebuild matching firmware, desktop tools and packages together. Unbounded text remains available to application authors.
@@ -42,6 +42,10 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+- Deliver queued IPC messages and the low-energy exit notification when a simulated service resumes.
+- Clear the Studio installation result when changing projects, even if the previous build is still running.
+- Prevent a crash when closing Flare during a Studio build.
+- Protect the source project and its inputs from being overwritten by a Studio build.
 - Keep installed packages and rollback versions in the simulator after temporary storage read errors. An unreadable current version stops installation before publication.
 - Prevent a cancelled handshake, a stale connection error or a pending Bluetooth setting from carrying over when a signal handler reconnects or switches devices.
 - Offer the Studio output for installation only after a successful build; a failed build no longer exposes a pre-existing package.
