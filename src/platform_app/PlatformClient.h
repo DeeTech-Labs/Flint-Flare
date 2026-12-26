@@ -9,6 +9,7 @@
 #include <flint/core.h>
 #include <flint/sensor_simulation.h>
 #include <memory>
+#include <optional>
 class PlatformClient : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool blePolicySupported READ blePolicySupported NOTIFY changed)
@@ -194,7 +195,7 @@ private:
     void scheduleSimulation();
     void drainSimulationEvents();
     void resetConnection(std::function<void()> afterClose = {});
-    void finishDisconnect();
+    void finishDisconnect(std::optional<QString> error = std::nullopt);
     void startSimulatorNow();
     void openUsb(const QString &port);
     void openBle(const QString &address);

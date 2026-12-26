@@ -42,6 +42,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+- Prevent a cancelled handshake, a stale connection error or a pending Bluetooth setting from carrying over when a signal handler reconnects or switches devices.
 - Offer the Studio output for installation only after a successful build; a failed build no longer exposes a pre-existing package.
 - Translate shared protocol errors in the selected interface language and preserve background service status messages across language changes.
 - Prevent launch, role changes, rollback and removal from interrupting an Ignite installation or reporting success before the device confirms activation.

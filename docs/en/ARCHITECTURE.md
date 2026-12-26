@@ -15,6 +15,8 @@ Demand-driven Companion uses the [shared SDK contract](../../platform/docs/en/CO
 
 PlatformClient keeps a separate bounded slot and timeout for resumable `install_commit`; ordinary commands and Companion samples continue while the SDK validates the package. The queue holds at most 64 requests, samples coalesce, and management commands precede queued samples. BLE serializes frames and signals readiness for the next frame; callbacks from an old connection generation are ignored.
 
+If a `changed` handler synchronously disconnects or replaces the device during the handshake, PlatformClient stops before emitting `ready`. Bluetooth policy writes also check the session generation after notifying listeners that the operation has started, so the command cannot reach a different device. When a `disconnected` or `changed` handler immediately retries, the previous connection error cannot overwrite the new status.
+
 With `CapSessionClose`, USB shutdown sends `session_close` and asynchronously waits up to 100 ms for its ACK. Late installation replies cannot complete shutdown. Without confirmation, check the installation catalog after reconnecting. The SDK provider lease releases an abandoned binding.
 
 The watch Bluetooth policy is exposed only with `CapBlePolicy`. Flare reads it at handshake, displays confirmed settings and blocks duplicate writes until a reply. Errors preserve the displayed policy. Re-enabling a disabled radio requires USB. Companion consent and Ignite Hub never change this setting.
