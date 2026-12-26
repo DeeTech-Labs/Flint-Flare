@@ -153,7 +153,7 @@ void PlatformClient::resetConnection(std::function<void()> afterClose) {
     }
     closeTimeout_.start();
 }
-void PlatformClient::finishDisconnect() {
+void PlatformClient::finishDisconnect(std::optional<QString> error) {
     if (finishingDisconnect_)
         return;
     finishingDisconnect_ = true;
@@ -165,14 +165,21 @@ void PlatformClient::finishDisconnect() {
     simulation_.reset();
     parser_.reset();
     usbParser_.reset();
-    status_ = "Отключено";
+    status_ = error.value_or(QStringLiteral("Отключено"));
+    // On failure, let disconnect handlers schedule a retry before opening the next session.
+    if (error)
+        emit disconnected();
     closing_ = finishingDisconnect_ = false;
     auto continuation = std::move(afterClose_);
     afterClose_ = {};
     const auto generation = generation_;
     emit changed();
-    if (continuation && generation == generation_)
+    if (generation != generation_)
+        return;
+    if (continuation)
         continuation();
+    else if (error)
+        emit failure(*error);
 }
 void PlatformClient::fail(const QString &message) {
     if (finishingDisconnect_)
@@ -195,11 +202,7 @@ void PlatformClient::fail(const QString &message) {
     info_.clear();
     if (core_)
         core_->disconnect(session_);
-    finishDisconnect();
-    status_ = message;
-    emit disconnected();
-    emit changed();
-    emit failure(message);
+    finishDisconnect(message);
 }
 void PlatformClient::connectUsb(const QString &port) {
     resetConnection([this, port] { openUsb(port); });
@@ -373,14 +376,17 @@ void PlatformClient::startSimulatorNow() {
     handshake();
 }
 void PlatformClient::handshake() {
+    const auto generation = generation_;
     status_ = "Проверка совместимости…";
     emit changed();
+    if (generation != generation_)
+        return;
     flint::Writer w;
     w.n(flint::ProtocolVersion, 2);
     w.n(flint::ContractRevision);
     w.text("flint-flare-" FLINT_FLARE_VERSION);
     w.n(flint::CapPackages | flint::CapDeclarative, 8);
-    request(flint::Method::hello, w.data, [this](auto error, auto bytes) {
+    request(flint::Method::hello, w.data, [this, generation](auto error, auto bytes) {
         if (error != flint::Error::ok) {
             fail(platformError(error));
             return;
@@ -399,11 +405,16 @@ void PlatformClient::handshake() {
         connected_ = true;
         status_ = core_ ? "Локальный симулятор" : "Подключено";
         emit changed();
+        // A direct signal handler or a synchronous transport error can switch sessions.
+        if (generation != generation_)
+            return;
         refreshInfo();
-        if (caps & flint::CapBlePolicy)
+        if (generation == generation_ && (caps & flint::CapBlePolicy))
             refreshBlePolicy();
+        if (generation != generation_)
+            return;
         emit ready();
-        if (autoSyncTime())
+        if (generation == generation_ && autoSyncTime())
             syncTime();
     });
 }
@@ -641,8 +652,11 @@ void PlatformClient::setBleEnabled(bool enabled) {
     flint::Writer writer;
     writer.text("ble_enabled");
     writer.text(enabled ? "1" : "0");
+    const auto generation = generation_;
     blePolicyBusy_ = true;
     emit changed();
+    if (generation != generation_)
+        return;
     request(flint::Method::settings_set, writer.data, [this, enabled](auto error, auto) {
         blePolicyBusy_ = false;
         if (error != flint::Error::ok)

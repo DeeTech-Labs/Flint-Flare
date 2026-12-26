@@ -9,12 +9,12 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
-- Update the pinned IgniteSDK to `1e3f6d5` for rendering, package validation, and reliable IPC completion notifications when the event queue fills, with no change to the Flare development contract.
+- Update IgniteSDK to `9808234` for package recovery, rendering, validation and reliable IPC completion notifications when the event queue fills.
 - Reduce desktop preview pixel conversion overhead without changing rendered frames or captures.
 - Pin the SDK fix that refreshes dispatch time after autostart loading, preventing an immediate invalid_state fault on advancing real clocks; stopped instances report zero current memory.
 - Integrate optional SDK text boxes and explicit system/example layouts with development contract `0x20261115`; rebuild matching firmware, desktop tools and packages together. Unbounded text remains available to application authors.
 - Refresh RU/EN onboarding, build/test/contributor routes, user recovery and extension guides against the implemented shared SDK contract.
-- Require SDK development contract `0x20261115` and FLM3 packages with component-local budgets, permissions, capabilities and Lua sections. Pin the validated SDK revision `1e3f6d5`. See [background services](docs/en/background-services.md).
+- Require SDK development contract `0x20261115` and FLM3 packages with component-local budgets, permissions, capabilities and Lua sections. See [background services](docs/en/background-services.md).
 
 ### Added
 - Explicit background service monitoring, execution/autostart permissions and start/stop/pause/resume/revoke actions through the shared Core, with metadata-only diagnostics and a virtual low-energy simulator policy.
@@ -42,6 +42,8 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+- Keep installed packages and rollback versions in the simulator after temporary storage read errors. An unreadable current version stops installation before publication.
+- Prevent a cancelled handshake, a stale connection error or a pending Bluetooth setting from carrying over when a signal handler reconnects or switches devices.
 - Offer the Studio output for installation only after a successful build; a failed build no longer exposes a pre-existing package.
 - Translate shared protocol errors in the selected interface language and preserve background service status messages across language changes.
 - Prevent launch, role changes, rollback and removal from interrupting an Ignite installation or reporting success before the device confirms activation.

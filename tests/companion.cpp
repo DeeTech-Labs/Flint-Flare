@@ -123,6 +123,53 @@ int main(int argc, char **argv) {
     }
 #endif
 
+    // A synchronous listener can close the session before hello or while accepting its reply.
+    for (const bool afterHello : {false, true}) {
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        bool closed = false;
+        int ready = 0, failures = 0;
+        QObject::connect(&client, &PlatformClient::ready, &client, [&] { ++ready; });
+        QObject::connect(&client, &PlatformClient::failure, &client, [&] { ++failures; });
+        QObject::connect(&client, &PlatformClient::changed, &client, [&] {
+            if (!closed && client.simulated() && client.connected() == afterHello) {
+                closed = true;
+                client.disconnectDevice();
+            }
+        });
+        client.startSimulator();
+        CHECK(waitFor([&] { return closed; }));
+        CHECK(!client.connected() && !client.simulated());
+        CHECK(ready == 0);
+        CHECK(failures == 0);
+    }
+    // Retrying from the disconnect notification must not carry the old timeout into the retry.
+    {
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        client.startSimulator();
+        CHECK(PlatformClientTestAccess::waiting(client));
+        QString retryStatus;
+        int staleDisconnects = 0, failures = 0;
+        QObject::connect(&client, &PlatformClient::disconnected, &client, [&] {
+            if (client.simulated())
+                ++staleDisconnects;
+        });
+        QObject::connect(&client, &PlatformClient::failure, &client, [&] { ++failures; });
+        QObject::connect(
+            &client, &PlatformClient::changed, &client,
+            [&] {
+                if (!client.simulated()) {
+                    client.startSimulator();
+                    retryStatus = client.status();
+                }
+            },
+            Qt::SingleShotConnection);
+        PlatformClientTestAccess::expireRequest(client);
+        CHECK(!retryStatus.isEmpty() && client.status() == retryStatus);
+        CHECK(staleDisconnects == 0 && failures == 0);
+        CHECK(waitFor([&] { return client.connected() && !client.info().isEmpty(); }));
+    }
     // Synchronization is acknowledged, deduplicated, and scoped to the connection.
     {
         PlatformClient syncClient;
@@ -151,7 +198,12 @@ int main(int argc, char **argv) {
         CHECK(waitFor([&] { return syncClient.connected() && !syncClient.info().isEmpty(); }));
         CHECK(!syncClient.timeSynced()); // An old simulator reply cannot confirm a new session.
         syncClient.syncTime();
+        QString timeoutError;
+        QObject::connect(
+            &syncClient, &PlatformClient::failure, &syncClient,
+            [&](const QString &error) { timeoutError = error; }, Qt::SingleShotConnection);
         PlatformClientTestAccess::expireRequest(syncClient);
+        CHECK(!timeoutError.isEmpty() && syncClient.status() == timeoutError);
         CHECK(!syncClient.connected() && !syncClient.timeSyncBusy() && !syncClient.timeSynced());
         CHECK(syncClient.timeSyncError().isEmpty());
         // A synchronous QML/signal listener can close the session on either notification.
@@ -440,6 +492,21 @@ int main(int argc, char **argv) {
     PlatformClientTestAccess::reply(client, flint::Error::resource_exhausted);
     CHECK(!client.blePolicyBusy() && !client.bleEnabled());
     QCoreApplication::processEvents();
+    // Switching devices on the busy notification must not send the old write to the new one.
+    QVariant requestsAfterSwitch;
+    auto switchOnWrite = QObject::connect(&client, &PlatformClient::changed, &client, [&] {
+        if (client.blePolicyBusy()) {
+            client.startSimulator();
+            requestsAfterSwitch = client.diagnostics().value("requests");
+        }
+    });
+    client.setBleEnabled(true);
+    QObject::disconnect(switchOnWrite);
+    CHECK(requestsAfterSwitch.isValid());
+    CHECK(client.diagnostics().value("requests") == requestsAfterSwitch);
+    CHECK(
+        waitFor([&] { return client.connected() && !PlatformClientTestAccess::waiting(client); }));
+    CHECK(!client.blePolicyKnown() && !client.blePolicyBusy());
     bool closed = false;
     PlatformClientTestAccess::closing(client, [&] { closed = true; });
     PlatformClientTestAccess::usb(client, {flint::Method::info, 200, true, {0, 0}});
