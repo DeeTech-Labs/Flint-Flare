@@ -9,7 +9,7 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
-- Pin IgniteSDK `a9698db` for the new Spark system screens, service and launcher fixes. Show the display's rounded corners in the Spark preview while preserving the original image and PNG exports.
+- Pin IgniteSDK `5a5e81c` for Spark's new system screens, optional seconds, swipe home, reduced motion, and service and launcher fixes. Show the display's rounded corners in the Spark preview while preserving the original image and PNG exports.
 - Update IgniteSDK to `92273cc` so the simulator and Spark share full-face clock swipes, cached launcher rows and batched icon reads.
 - Connect to FlinT Spark using the `flint_spark` Companion profile. Update the firmware and Flare together. The build now detects incompatible SDK overrides even if their contract versions match.
 - Update IgniteSDK to `80718d7` for package recovery, rendering, validation and reliable IPC completion notifications when the event queue fills.
