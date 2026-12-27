@@ -22,9 +22,12 @@ ctest --test-dir build/docs-flare -C Debug --output-on-failure
 
 Replace the kit path or omit it for system Qt. Windows Developer PowerShell/MSVC executable:
 build/docs-flare/Debug/flint_flare.exe; Windows Ninja/MinGW: build/docs-flare/flint_flare.exe; Linux: build/docs-flare/flint_flare; macOS single-config: build/docs-flare/flint_flare.app/Contents/MacOS/flint_flare.
-Add -G Ninja only on first configure; never mix generators in one tree. Success includes the
-window and 100% tests passed, not compilation alone. Pin `80718d7` / contract `0x20261115`/FLM3 uses
-platform/. Clear stale overrides with FLINT_PLATFORM_DIR=<Flare checkout>/platform. The pinned SHA is published on SDK main; never replace it with latest.
+Use `-G Ninja` on first configure and keep one generator per build tree. Run the app and all tests.
+
+Use the SDK pinned in `platform/` (contract `0x20261115`, FLM3). To clear a stale override,
+pass `-DFLINT_PLATFORM_DIR=<Flare checkout>/platform`. Flare also checks the device profile
+during the Companion handshake. Update Flare and the firmware together so both use `flint_spark`.
+
 Generated registries/factory/examples live under build/.../platform/generated, not source snapshots.
 
 ## Offline/UI and apps

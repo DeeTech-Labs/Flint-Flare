@@ -31,8 +31,11 @@ Developer PowerShell/MSVC executable — `build/docs-flare/Debug/flint_flare.exe
 при первом configure. Не меняйте generator/compiler в существующем build.
 Успех — запуск окна и `100% tests passed`, а не только скомпилированный executable.
 
-SDK pin `80718d7` / contract0x20261115 / FLM3; обычный путь — platform/. Если cache содержал
-sibling override, задайте `-DFLINT_PLATFORM_DIR=<Flare checkout>/platform`. Закреплённый SHA опубликован в main SDK; не заменяйте pin на latest.
+Используйте версию SDK, закреплённую в `platform/` (контракт `0x20261115`, FLM3).
+Если CMake запомнил путь к другому SDK, задайте `-DFLINT_PLATFORM_DIR=<путь к Flare>/platform`.
+При подключении по Companion Flare проверяет и идентификатор устройства. Обновляйте
+Flare и прошивку вместе, чтобы обе сборки использовали профиль `flint_spark`.
+
 Generated registries/factory/examples находятся в build/.../platform/generated, source
 snapshots не используются вместо генерации. Старые root manifest fields не поддерживаются.
 

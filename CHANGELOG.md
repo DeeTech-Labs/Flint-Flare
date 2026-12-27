@@ -9,6 +9,7 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
+- Connect to FlinT Spark using the `flint_spark` Companion profile. Update the firmware and Flare together. The build now detects incompatible SDK overrides even if their contract versions match.
 - Update IgniteSDK to `80718d7` for package recovery, rendering, validation and reliable IPC completion notifications when the event queue fills.
 - Reduce desktop preview pixel conversion overhead without changing rendered frames or captures.
 - Pin the SDK fix that refreshes dispatch time after autostart loading, preventing an immediate invalid_state fault on advancing real clocks; stopped instances report zero current memory.
