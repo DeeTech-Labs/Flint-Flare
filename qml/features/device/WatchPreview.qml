@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
@@ -49,8 +50,10 @@ MetalSurface {
                 color: card.session.connected ? Theme.accent : Theme.offlineDot
             }
         }
-        Image {
+        Item {
             id: screen
+            implicitWidth: frame.implicitWidth
+            implicitHeight: frame.implicitHeight
             activeFocusOnTab: card.session.simulated && preview.active
             onActiveFocusChanged: preview.setInputFocus(activeFocus)
             Keys.onPressed: event => {
@@ -85,16 +88,54 @@ MetalSurface {
                     }
                 }
             }
-            source: "image://ignite/" + preview.revision
-            sourceSize.width: 280
-            sourceSize.height: 240
-            fillMode: Image.PreserveAspectFit
-            cache: false
-            smooth: false
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 160
             visible: card.frameVisible
+            Image {
+                id: frame
+                anchors.centerIn: parent
+                readonly property real fit: Math.min(screen.width / 280, screen.height / 240)
+                width: 280 * fit
+                height: 240 * fit
+                source: "image://ignite/" + preview.revision
+                sourceSize.width: 280
+                sourceSize.height: 240
+                cache: false
+                smooth: false
+                clip: true
+                // Spark's 5 mm corners correspond to 43 px on the native 280 x 240 panel.
+                Repeater {
+                    model: card.session.info.profile === "flint_spark" ? 4 : 0
+                    delegate: Canvas {
+                        required property int index
+                        readonly property color tint: card.tone
+                        readonly property real corner: 43 * frame.fit
+                        readonly property bool rightSide: index % 2 === 1
+                        readonly property bool bottomSide: index >= 2
+                        smooth: false
+                        antialiasing: true
+                        width: Math.ceil(corner)
+                        height: width
+                        x: rightSide ? frame.width - width : 0
+                        y: bottomSide ? frame.height - height : 0
+                        onTintChanged: requestPaint()
+                        onCornerChanged: requestPaint()
+                        onPaint: {
+                            const ctx = getContext("2d")
+                            ctx.setTransform(rightSide ? -1 : 1, 0, 0, bottomSide ? -1 : 1,
+                                             rightSide ? width : 0, bottomSide ? height : 0)
+                            ctx.clearRect(0, 0, width, height)
+                            ctx.beginPath()
+                            ctx.moveTo(0, 0)
+                            ctx.arc(corner, corner, corner, -Math.PI / 2, -Math.PI, true)
+                            ctx.closePath()
+                            ctx.fillStyle = tint
+                            ctx.fill()
+                        }
+                    }
+                }
+            }
         }
         Caption {
             objectName: "previewStatus"
