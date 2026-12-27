@@ -9,6 +9,7 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
+- Pin IgniteSDK `f73d57a` for a faster slide from the watch face to Apps. The simulator still loads mutable packages on demand.
 - Pin IgniteSDK `b214d7a` for launcher preview and localization fixes. Device adapters can prepare the preview during idle time. Flare keeps its on-demand loading path.
 - Pin IgniteSDK `fb80cbf` for the shared launcher icon validation path. Flare keeps loading icons on demand from its mutable package files.
 - Pin IgniteSDK `288afbc` to batch clipped icon reads and preserve the first tap as the Apps preview settles. The immutable factory cache is opt-in.
