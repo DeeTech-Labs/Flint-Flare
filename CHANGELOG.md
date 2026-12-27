@@ -9,6 +9,7 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
+- Pin IgniteSDK `fb80cbf` for the shared launcher icon validation path. Flare keeps loading icons on demand from its mutable package files.
 - Pin IgniteSDK `288afbc` to batch clipped icon reads and preserve the first tap as the Apps preview settles. The immutable factory cache is opt-in.
 - Pin IgniteSDK `5a5e81c` for Spark's new system screens, optional seconds, swipe home, reduced motion, and service and launcher fixes. Show the display's rounded corners in the Spark preview while preserving the original image and PNG exports.
 - Update IgniteSDK to `92273cc` so the simulator and Spark share full-face clock swipes, cached launcher rows and batched icon reads.
