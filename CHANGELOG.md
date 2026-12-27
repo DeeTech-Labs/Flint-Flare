@@ -9,6 +9,7 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
+- Pin IgniteSDK `288afbc` to batch clipped icon reads and preserve the first tap as the Apps preview settles. The immutable factory cache is opt-in.
 - Pin IgniteSDK `5a5e81c` for Spark's new system screens, optional seconds, swipe home, reduced motion, and service and launcher fixes. Show the display's rounded corners in the Spark preview while preserving the original image and PNG exports.
 - Update IgniteSDK to `92273cc` so the simulator and Spark share full-face clock swipes, cached launcher rows and batched icon reads.
 - Connect to FlinT Spark using the `flint_spark` Companion profile. Update the firmware and Flare together. The build now detects incompatible SDK overrides even if their contract versions match.
