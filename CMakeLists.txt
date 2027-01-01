@@ -27,6 +27,7 @@ get_directory_property(FLINT_FACTORY_DIR DIRECTORY "${FLINT_PLATFORM_DIR}" DEFIN
 get_directory_property(FLINT_EXAMPLES_DIR DIRECTORY "${FLINT_PLATFORM_DIR}" DEFINITION FLINT_EXAMPLES_DIR)
 qt_add_executable(flint_flare
     src/main.cpp
+    src/platform_app/WatchTimeZone.cpp src/platform_app/WatchTimeZone.h
     src/platform_app/BackgroundServices.cpp src/platform_app/BackgroundServices.h
     src/platform_app/Sensors.cpp src/platform_app/Sensors.h
     src/platform_app/PlatformClient.cpp src/platform_app/PlatformClient.h
@@ -92,6 +93,26 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/memory-budget.json" "${FLINT_BUDGET_PACKAGE}"
         DEPENDS tests/memory-budget.json ${FLINT_COMPILER_SOURCES} VERBATIM)
     add_custom_target(flare_budget_package DEPENDS "${FLINT_BUDGET_PACKAGE}")
+    find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
+    qt_add_executable(timezone_tests
+        tests/timezone.cpp
+        src/platform_app/PlatformClient.cpp src/platform_app/PlatformClient.h
+        src/platform_app/WatchTimeZone.cpp src/platform_app/WatchTimeZone.h
+        src/device/BleTransport.cpp src/device/BleTransport.h
+        src/device/BluezDiscoverySession.cpp src/device/BluezDiscoverySession.h
+        src/device/BluezPairingAgent.cpp src/device/BluezPairingAgent.h)
+    target_include_directories(timezone_tests PRIVATE src)
+    target_link_libraries(timezone_tests PRIVATE Flint::Platform Qt6::Test Qt6::SerialPort Qt6::Bluetooth)
+    target_compile_definitions(timezone_tests PRIVATE FLINT_FLARE_VERSION="${PROJECT_VERSION}")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_compile_definitions(timezone_tests PRIVATE FLINT_BLUEZ_DBUS)
+        target_link_libraries(timezone_tests PRIVATE Qt6::DBus)
+    endif()
+    qt_add_resources(timezone_tests timezone_factory PREFIX "/factory"
+        BASE "${FLINT_FACTORY_DIR}" FILES ${FLINT_FACTORY})
+    add_test(NAME timezone_sessions COMMAND timezone_tests)
+    set_tests_properties(timezone_sessions PROPERTIES TIMEOUT 45)
+
     qt_add_executable(companion_tests
         tests/companion.cpp
         src/platform_app/IgniteHub.cpp src/platform_app/IgniteHub.h
@@ -115,6 +136,7 @@ if(BUILD_TESTING)
         BASE "${FLINT_FACTORY_DIR}" FILES ${FLINT_FACTORY})
     add_test(NAME companion_sessions COMMAND companion_tests)
     set_tests_properties(companion_sessions PROPERTIES TIMEOUT 30)
+    add_subdirectory(tests)
     add_test(NAME desktop_offline COMMAND flint_flare --smoke)
     set_tests_properties(desktop_offline PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 25 FAIL_REGULAR_EXPRESSION "Binding loop detected")
 endif()

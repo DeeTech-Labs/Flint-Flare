@@ -9,6 +9,7 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
+- Use Spark’s IgniteSDK `4a051c3` factory packages in the simulator. The four-row app list includes Watch faces and Alarms. Settings saves the screen timeout. Only a physical watch controls its panel and backlight.
 - Update IgniteSDK to `6534eb5` so the simulator reports failed recovery, validates rollback targets before stopping apps, restores the selected theme and language after rollback, and repaints changed images and fonts that reuse resource IDs.
 - Pin IgniteSDK `f73d57a` for a faster slide from the watch face to Apps. The simulator still loads mutable packages on demand.
 - Pin IgniteSDK `b214d7a` for launcher preview and localization fixes. Device adapters can prepare the preview during idle time. Flare keeps its on-demand loading path.
@@ -26,6 +27,9 @@ Application versions in `CMakeLists.txt` aim to follow
 
 ### Added
 - Use mouse or touch gestures in the local Spark preview. Swipe to Apps, hold the watch face to open the chooser and interact with launcher rows. Button-only apps retain click input. Physical watch previews remain read-only.
+- Choose a fixed watch offset or follow this computer’s time zone in My watch. Flare checks for daylight saving and zone changes while connected and confirms the offset on reconnect. Offline watches keep their last offset. The automatic UTC sync preference is separate.
+- Test builds now require Qt Test for the offline time zone suite.
+- Refresh the USB port list without disconnecting. Flare keeps the selected path if it is still present and checks it again before connecting. A missing port clears the selection.
 - Explicit background service monitoring, execution/autostart permissions and start/stop/pause/resume/revoke actions through the shared Core, with metadata-only diagnostics and a virtual low-energy simulator policy.
 - Sensor availability/state catalog, explicitly enabled diagnostic leases, bounded sampling and local simulation controls through the shared SDK Core.
 - Confirmed brightness/mute policy settings, localized sensor permission labels and explicit RTC acknowledgement/partial-failure reporting.
@@ -54,6 +58,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - Keep Linux GATT connection, service discovery, subscription and writes asynchronous. Cancelling discards delayed replies and releases the Flare subscription without closing a pre-existing connection.
 - Pair asynchronously with BlueZ on Linux. New pairings require explicit six-digit confirmation and a verified paired state. Cancelling a request discards its pending code and late replies.
 - Keep Linux Bluetooth discovery responsive while BlueZ is slow. Cancelling or restarting a scan releases only that scan's session. Disconnect requests and pairing agent removal no longer wait for a BlueZ reply.
+- When following the computer’s time zone, Flare now confirms the watch offset before sending UTC automatically. This prevents alarms from firing at the old local time when the watch first gets a valid clock. If confirmation fails or times out, Flare skips automatic UTC sync and reports the error.
 - Close a stalled Bluetooth session if a fragment write goes unconfirmed, even when the watch has already replied.
 - Check the active package and component before and after fetching a remote frame. Preview discards frames that cross a screen change.
 - Wait for device information before installing or previewing remote packages. Ignite Hub and Preview now check internal and external memory against the connected device's separate limits.

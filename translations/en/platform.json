@@ -27,6 +27,11 @@
             "Computer metrics with your permission": "Computer metrics with your permission"
         },
         "ConnectionCard": {
+            "Connect your watch": "Connect your watch",
+            "Start simulator": "Start simulator",
+            "No USB ports": "No USB ports",
+            "Select USB port": "Select USB port",
+            "Refresh USB ports": "Refresh USB ports",
             "Scan Bluetooth": "Scan Bluetooth",
             "Trust a new Bluetooth device": "Trust a new Bluetooth device",
             "Open pairing over USB, compare the code, and confirm on both sides.": "Open pairing over USB, compare the code, and confirm on both sides.",
@@ -91,6 +96,7 @@
             "Disconnecting…": "Disconnecting…",
             "Package verification timed out": "Package verification timed out",
             "Invalid device settings": "Invalid device settings",
+            "UTC was not sent because the watch offset was not confirmed.": "UTC was not sent because the watch offset was not confirmed.",
             "Time synchronization confirmation timed out": "Time synchronization confirmation timed out",
             "Invalid time status response": "Invalid time status response",
             "Core time updated, but RTC write failed: %1": "Core time updated, but RTC write failed: %1",

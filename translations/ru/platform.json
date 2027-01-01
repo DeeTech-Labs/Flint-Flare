@@ -27,6 +27,11 @@
             "Computer metrics with your permission": "Показатели компьютера с вашего разрешения"
         },
         "ConnectionCard": {
+            "Connect your watch": "Подключить часы",
+            "Start simulator": "Запустить симулятор",
+            "No USB ports": "Нет USB-портов",
+            "Select USB port": "Выберите USB-порт",
+            "Refresh USB ports": "Обновить список USB-портов",
             "Scan Bluetooth": "Поиск Bluetooth",
             "Trust a new Bluetooth device": "Подключение нового Bluetooth-устройства",
             "Open pairing over USB, compare the code, and confirm on both sides.": "Откройте сопряжение через USB, сравните код и подтвердите его с обеих сторон.",
@@ -91,6 +96,7 @@
             "Disconnecting…": "Отключение…",
             "Package verification timed out": "Время проверки пакета истекло",
             "Invalid device settings": "Некорректные настройки устройства",
+            "UTC was not sent because the watch offset was not confirmed.": "Смещение на часах не подтверждено. Время UTC не отправлено.",
             "Time synchronization confirmation timed out": "Не получено подтверждение синхронизации времени",
             "Invalid time status response": "Некорректный ответ о состоянии времени",
             "Core time updated, but RTC write failed: %1": "Время Core обновлено, но запись RTC не выполнена: %1",

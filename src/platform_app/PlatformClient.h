@@ -52,10 +52,13 @@ public:
         return bleEnabled_;
     }
     Q_INVOKABLE void setBleEnabled(bool enabled);
+    enum class OffsetStatus { Ready, Checking, Failed };
+    void setOffsetStatus(OffsetStatus status);
     bool autoSyncTime() const;
     void setAutoSyncTime(bool enabled);
     bool timeSyncBusy() const {
-        return timeSyncState_ == TimeSyncState::Pending;
+        return timeSyncState_ == TimeSyncState::Preparing ||
+            timeSyncState_ == TimeSyncState::Pending;
     }
     bool timeSynced() const {
         return timeSyncState_ == TimeSyncState::Succeeded;
@@ -129,7 +132,6 @@ public:
     Q_INVOKABLE void refreshInfo();
     void readInfo(std::function<void(flint::Error)> callback);
     Q_INVOKABLE void syncTime();
-    Q_INVOKABLE void setOffset(const QString &minutes);
     Q_INVOKABLE void recover();
     Q_INVOKABLE void pairing(const QString &action);
 signals:
@@ -143,12 +145,15 @@ signals:
     void companionState(qulonglong generation, int state, int intervalMs);
 
 private:
-    enum class TimeSyncState { Idle, Pending, Succeeded, Failed };
+    OffsetStatus offsetStatus_{OffsetStatus::Ready};
+    enum class TimeSyncState { Idle, Preparing, Pending, Succeeded, Failed };
     TimeSyncState timeSyncState_{TimeSyncState::Idle};
     QString timeSyncError_;
     uint64_t timeSyncOperation_{};
     QTimer timeSyncTimeout_;
     QDeadlineTimer timeSyncDeadline_;
+    void beginTimeSync(bool automatic);
+    void dispatchTimeSync(bool requireOffset);
     bool currentTimeSync(uint64_t operation);
     void expireTimeSync();
     void pollTimeStatus(uint64_t generation, uint64_t operation);

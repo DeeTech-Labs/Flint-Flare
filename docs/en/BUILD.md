@@ -2,6 +2,8 @@
 
 [Index](INDEX.md) · [Canonical Russian](../ru/BUILD.md) · [Use](USER-GUIDE.md) · [Development](DEVELOPMENT.md)
 
+With `BUILD_TESTING` enabled, install Qt Test. The `timezone_sessions` test checks zone and daylight saving changes in the simulator. The `--smoke --capture` output includes `.zone.png` and `.zone-narrow.png` views of manual and follow modes.
+
 Git, CMake3.21+, C/C++20, Qt6.5+ Quick/Controls/Dialogs, SerialPort, Bluetooth, Widgets,
 ShaderTools and Linux QtDBus development modules are required. Use one matching Qt/compiler/
 architecture kit, never Qt MinGW with MSVC. CI config uses Qt6.10.2 on Linux/macOS/Windows;
@@ -49,6 +51,9 @@ subscription, acknowledged writes, cancellation and rapid reconnection.
 Physical radio behavior and interoperability with a watch require separate checks.
 
 ## Offline/UI and apps
+
+The Qt Quick Test `usb_port_picker` checks refresh, selection and port
+removal with a simulated session and no device access.
 
 desktop_offline runs QML with a disposable simulator and skips port enumeration.
 On Linux, run `companion_tests --simulator-only` and `preview_input_tests --simulator-only`

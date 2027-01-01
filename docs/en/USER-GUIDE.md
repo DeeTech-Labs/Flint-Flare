@@ -9,7 +9,10 @@ process PATH; installing an already compiled .ignit does not.
 
 ## Connect
 
-Select USB port on Connection, click USB, wait for compatible handshake/device details.
+On Connection, use the refresh button beside the USB port list. Refreshing keeps the
+current connection. If the selected port disappears, choose a port again. If the list
+is empty, check the cable and refresh. Select a port and click USB. Flare checks the
+port again before connecting. Wait for a compatible handshake and device details.
 Close a serial monitor occupying the port. First BLE pairing: retain trusted USB, click
 Open pairing for 60 seconds → Scan Bluetooth → select device → BLE; compare code and confirm
 through the shown trusted USB path. Cancel mismatches/no trusted path. A board may lack a
@@ -90,8 +93,19 @@ Simulator disconnect destroys its virtual device/session storage; a new Simulato
 
 Diagnostics → Sensors catalog is metadata only. Explicitly start bounded diagnostic sampling;
 Stop, closing page/window and disconnect end its lease/demand. This session consent is separate
-from app grants; raw IMU ODR does not stream over BLE by default. My watch → Watch settings
-provides time sync, UTC offset minutes, Bluetooth and available outputs. ALS/brightness/mute
+from app grants; raw IMU ODR does not stream over BLE by default.
+### Time and time zone
+
+Open My watch → Watch settings → Time and time zone to compare the computer’s current offset with the last offset confirmed by the watch.
+
+- Manual mode is the default. Enter a signed offset such as `+05:45`, `-03:30` or `+00:00` for UTC and select **Apply to watch**. Valid offsets run from −12:00 through +14:00 in one-minute steps. Flare reads each watch’s own setting on reconnect.
+- Turn on **Follow this computer’s time zone** to update every watch connected to this computer. Flare remembers this choice and checks the computer’s offset on connection and every 30 seconds while connected, including daylight saving transitions. Turning the switch off leaves the last offset in place.
+
+The watch receives only an offset in minutes. When offline it keeps that offset through zone and daylight saving changes until it reconnects. Automatic UTC sync on connection has a separate switch in Flare settings. When following the computer, Flare confirms the watch offset before sending UTC automatically. If confirmation fails or times out, Flare skips automatic sync. Select **Retry**, check that the offsets match, then select **Sync time**. Manual UTC sync remains available after an error, so verify the offset first to keep alarms on the intended local time. UTC sync preserves a manually chosen offset.
+
+### Other settings
+
+Watch settings also provides Bluetooth and available outputs. ALS/brightness/mute
 require configured hardware; not_supported cannot be fixed with a grant. RTC may report partial
 Core success/RTC failure. Unknown battery is not 0% or charging.
 PC CPU/RAM requires app companion.pc.metrics grant with exact cpu,ram scope, local Flare policy

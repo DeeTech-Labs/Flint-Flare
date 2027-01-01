@@ -7,6 +7,17 @@ AppCard {
     id: card
     required property var session
     required property bool offline
+    property var usbPorts: []
+
+    function refreshUsbPorts() {
+        const selected = ports.currentValue
+        usbPorts = offline ? [] : session.ports
+        // A changed model can select the first row automatically. Only restore the same path.
+        ports.currentIndex = selected ? ports.indexOfValue(selected) : -1
+    }
+
+    Component.onCompleted: refreshUsbPorts()
+
     implicitHeight: content.implicitHeight + topPadding + bottomPadding
     ColumnLayout {
         id: content
@@ -28,15 +39,32 @@ AppCard {
             AppComboBox {
                 id: ports
                 width: 260
-                model: card.offline ? [] : card.session.ports
+                objectName: "usbPortPicker"
+                model: card.usbPorts
                 textRole: "label"
                 valueRole: "path"
+                enabled: count > 0
+                displayText: count === 0 ? qsTr("No USB ports") :
+                    currentIndex < 0 ? qsTr("Select USB port") : currentText
+                Accessible.name: qsTr("USB port")
             }
             AppButton {
+                objectName: "refreshUsbPorts"
+                iconName: "sync"
+                accessibleName: qsTr("Refresh USB ports")
+                available: !card.offline
+                onClicked: card.refreshUsbPorts()
+            }
+            AppButton {
+                objectName: "connectUsb"
                 iconName: "usb"
                 text: "USB"
-                available: ports.count > 0
-                onClicked: card.session.connectUsb(ports.currentValue)
+                available: !card.offline && !!ports.currentValue
+                onClicked: {
+                    card.refreshUsbPorts()
+                    if (ports.currentValue)
+                        card.session.connectUsb(ports.currentValue)
+                }
             }
             AppButton {
                 iconName: "bluetooth"

@@ -4,6 +4,8 @@
 
 ## Инструменты
 
+При включённом `BUILD_TESTING` нужен Qt Test. Тест `timezone_sessions` проверяет смену пояса и сезонные переходы в симуляторе. При запуске `--smoke --capture` файлы с суффиксами `.zone.png` и `.zone-narrow.png` показывают ручной и автоматический режимы.
+
 Git, CMake3.21+, C/C++20, Qt6.5+ с Quick/Quick Controls/Quick Dialogs, SerialPort,
 Bluetooth, Widgets, ShaderTools; на Linux также QtDBus. Установите соответствующие
 development modules в своём Qt kit. Не смешивайте Qt MinGW с MSVC или разные architectures.
@@ -59,6 +61,9 @@ ctest --test-dir build/docs-flare -R '^bluez_(discovery|pairing|gatt)$' --output
 Физический радиоканал и совместимость с часами требуют отдельной проверки.
 
 ## Offline и UI-проверки
+
+Тест Qt Quick Test `usb_port_picker` проверяет обновление списка, сохранение
+выбора и исчезновение порта на имитации подключения без обращения к устройствам.
 
 CTest desktop_offline запускает настоящее QML приложение с временным Simulator, без
 подключения USB/BLE и без перечисления портов. Для отдельных проверок на Linux
