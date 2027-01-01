@@ -49,6 +49,9 @@ with a watch and GATT exchange require separate checks.
 
 ## Offline/UI and apps
 
+When `qmltestrunner` is available, `usb_port_picker` checks refresh, selection and port
+removal with a simulated session and no device access.
+
 desktop_offline runs QML with a disposable simulator and skips port enumeration.
 On Linux, run `companion_tests --simulator-only` and `preview_input_tests --simulator-only`
 from the build directory to skip pseudo-terminal and unavailable Bluetooth bus scenarios.
