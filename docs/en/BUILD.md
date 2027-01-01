@@ -30,6 +30,21 @@ during the Companion handshake. Update Flare and the firmware together so both u
 
 Generated registries/factory/examples live under build/.../platform/generated, not source snapshots.
 
+## Linux Bluetooth discovery test
+
+With `BUILD_TESTING=ON`, install `dbus-daemon`. To run the focused test
+without a watch or Bluetooth adapter, use the project root.
+
+```sh
+cmake --build build/docs-flare --target bluez_discovery_tests --parallel 1
+ctest --test-dir build/docs-flare -R '^bluez_discovery$' --output-on-failure
+```
+
+The test launches a private D-Bus daemon. A test service delays, rejects
+and reorders replies to exercise device selection, cancellation, rapid
+rescans, disconnect and session cleanup. Physical radio behavior, pairing
+with a watch and GATT exchange require separate checks.
+
 ## Offline/UI and apps
 
 desktop_offline runs QML with a disposable simulator and skips port enumeration.
