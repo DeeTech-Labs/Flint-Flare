@@ -111,30 +111,7 @@ if(BUILD_TESTING)
         BASE "${FLINT_FACTORY_DIR}" FILES ${FLINT_FACTORY})
     add_test(NAME companion_sessions COMMAND companion_tests)
     set_tests_properties(companion_sessions PROPERTIES TIMEOUT 30)
-    find_package(Qt6 6.5 REQUIRED COMPONENTS QuickTest)
-    qt_add_executable(usb_port_tests tests/usb_ports.cpp)
-    target_link_libraries(usb_port_tests PRIVATE Qt6::QuickTest Qt6::QuickControls2)
-    qt_add_qml_module(usb_port_tests URI Flint.Flare VERSION 1.0
-        OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/usb-tests/Flint/Flare"
-        NO_CACHEGEN NO_LINT
-        QML_FILES
-            qml/Theme.qml
-            qml/components/AppButton.qml
-            qml/components/AppCard.qml
-            qml/components/AppComboBox.qml
-            qml/components/AppIcon.qml
-            qml/components/AppTextField.qml
-            qml/components/Caption.qml
-            qml/components/MetalSurface.qml
-            qml/features/device/ConnectionCard.qml)
-    qt_add_resources(usb_port_tests usb_test_icons PREFIX "/icons"
-        BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons" FILES ${FLINT_ICONS})
-    qt_add_resources(usb_port_tests usb_test_fonts PREFIX "/fonts"
-        BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts" FILES ${FLINT_FONTS})
-    add_test(NAME usb_port_picker COMMAND usb_port_tests
-        -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_usb_ports.qml")
-    set_tests_properties(usb_port_picker PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 20)
+    add_subdirectory(tests)
     add_test(NAME desktop_offline COMMAND flint_flare --smoke)
     set_tests_properties(desktop_offline PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 25 FAIL_REGULAR_EXPRESSION "Binding loop detected")
 endif()
