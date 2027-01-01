@@ -7,17 +7,32 @@ AppCard {
     id: card
     required property var session
     required property bool offline
+    required property bool active
     property var usbPorts: []
 
-    function refreshUsbPorts() {
-        const selected = ports.currentValue
+    function updatePorts() {
+        const previous = usbPorts[ports.currentIndex]
         usbPorts = offline ? [] : session.ports
-        // A changed model can select the first row automatically. Only restore the same path.
-        ports.currentIndex = selected ? ports.indexOfValue(selected) : -1
+        const index = previous ? ports.indexOfValue(previous.path) : -1
+        const candidate = usbPorts[index]
+        // Never let a model reset implicitly select another adapter.
+        ports.currentIndex = candidate && candidate.label === previous.label
+                && candidate.serial === previous.serial && candidate.vendor === previous.vendor
+                && candidate.product === previous.product ? index : -1
     }
 
-    Component.onCompleted: refreshUsbPorts()
-
+    Component.onCompleted: updatePorts()
+    Connections {
+        target: card.session
+        function onPortsChanged() { card.updatePorts() }
+    }
+    Timer {
+        interval: 3000
+        repeat: true
+        triggeredOnStart: true
+        running: card.active && !card.offline && !ports.popup.visible
+        onTriggered: card.session.refreshPorts()
+    }
     implicitHeight: content.implicitHeight + topPadding + bottomPadding
     ColumnLayout {
         id: content
@@ -43,7 +58,7 @@ AppCard {
                 model: card.usbPorts
                 textRole: "label"
                 valueRole: "path"
-                enabled: count > 0
+                enabled: count > 0 && !card.session.refreshingPorts
                 displayText: count === 0 ? qsTr("No USB ports") :
                     currentIndex < 0 ? qsTr("Select USB port") : currentText
                 Accessible.name: qsTr("USB port")
@@ -52,27 +67,26 @@ AppCard {
                 objectName: "refreshUsbPorts"
                 iconName: "sync"
                 accessibleName: qsTr("Refresh USB ports")
-                available: !card.offline
-                onClicked: card.refreshUsbPorts()
+                available: !card.offline && !card.session.refreshingPorts
+                onClicked: card.session.refreshPorts()
             }
             AppButton {
                 objectName: "connectUsb"
                 iconName: "usb"
                 text: "USB"
-                available: !card.offline && !!ports.currentValue
-                onClicked: {
-                    card.refreshUsbPorts()
-                    if (ports.currentValue)
-                        card.session.connectUsb(ports.currentValue)
-                }
+                available: !card.offline && !card.session.refreshingPorts && !!ports.currentValue
+                onClicked: card.session.connectSelectedUsb(card.usbPorts[ports.currentIndex])
             }
             AppButton {
                 iconName: "bluetooth"
-                text: qsTr("Scan Bluetooth")
-                onClicked: card.session.scanBle()
+                objectName: "scanBleButton"
+                text: card.session.bleScanning ? qsTr("Cancel scan") : qsTr("Scan Bluetooth")
+                available: !card.session.bleActive && !card.session.connecting
+                onClicked: card.session.bleScanning ? card.session.cancelBleScan() : card.session.scanBle()
             }
             AppComboBox {
                 id: ble
+                objectName: "bleSelector"
                 width: 260
                 model: card.session.bleDevices
                 textRole: "label"
@@ -80,8 +94,9 @@ AppCard {
             }
             AppButton {
                 iconName: "bluetooth"
+                objectName: "connectBleButton"
                 text: "BLE"
-                available: ble.count > 0
+                available: ble.currentIndex >= 0 && !card.session.bleActive && !card.session.connecting
                 onClicked: card.session.connectBle(ble.currentValue)
             }
         }
@@ -93,8 +108,9 @@ AppCard {
             }
             AppButton {
                 iconName: "close"
-                text: qsTr("Disconnect")
-                available: card.session.connected
+                objectName: "disconnectButton"
+                text: card.session.connecting ? qsTr("Cancel connection") : qsTr("Disconnect")
+                available: card.session.connected || card.session.connecting
                 onClicked: card.session.disconnectDevice()
             }
         }
@@ -116,6 +132,7 @@ AppCard {
             Layout.preferredHeight: childrenRect.height
             spacing: 10
             AppButton {
+                objectName: "openPairingButton"
                 text: qsTr("Open pairing for 60 seconds")
                 available: card.session.localTrustChannel
                 onClicked: card.session.pairing("open")

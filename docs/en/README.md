@@ -50,7 +50,7 @@ Connect FlinT Spark using a data-capable USB cable and select its port. To use B
 
 ### Build from source
 
-Use Git, CMake 3.21+, a C++20 compiler, Python 3.11+ with Pillow, and Qt 6.5+ with Quick, Quick Controls, Quick Dialogs, Serial Port, Bluetooth, Widgets, and Shader Tools (also DBus on Linux). Linux builds with tests enabled also require `dbus-daemon`. Qt must match your compiler and architecture. For a non-system Qt installation, pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/kit` when configuring. If CMake selects the wrong Python, pass `-DPython3_EXECUTABLE=/path/to/python` pointing to the interpreter with Pillow installed.
+Use Git, CMake 3.21+, a C++20 compiler, Python 3.11+ with Pillow, and Qt 6.5+ with Quick, Quick Controls, Quick Dialogs, Serial Port, Bluetooth, Widgets, and Shader Tools (also DBus on Linux). Linux builds with tests enabled also require `dbus-daemon` and Qt Test. Qt must match your compiler and architecture. For a non-system Qt installation, pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/kit` when configuring. If CMake selects the wrong Python, pass `-DPython3_EXECUTABLE=/path/to/python` pointing to the interpreter with Pillow installed.
 
 ```sh
 git clone --recurse-submodules https://github.com/DeeTech-Labs/Flint-Flare.git

@@ -50,7 +50,7 @@
 
 ### Сборка из исходников
 
-Подготовьте Git, CMake 3.21+, компилятор C++20, Python 3.11+ с Pillow и Qt 6.5+ с модулями Quick, Quick Controls, Quick Dialogs, Serial Port, Bluetooth, Widgets и Shader Tools (на Linux также DBus). Для сборки с тестами в Linux установите `dbus-daemon`. Используйте Qt, собранную для вашего компилятора и архитектуры. Если Qt не системная, передайте при конфигурации `-DCMAKE_PREFIX_PATH=/путь/к/комплекту/Qt`. Если CMake находит другой Python, явно укажите `-DPython3_EXECUTABLE=/путь/к/python` с установленным Pillow.
+Подготовьте Git, CMake 3.21+, компилятор C++20, Python 3.11+ с Pillow и Qt 6.5+ с модулями Quick, Quick Controls, Quick Dialogs, Serial Port, Bluetooth, Widgets и Shader Tools (на Linux также DBus). Для сборки с тестами в Linux установите `dbus-daemon` и Qt Test. Используйте Qt, собранную для вашего компилятора и архитектуры. Если Qt не системная, передайте при конфигурации `-DCMAKE_PREFIX_PATH=/путь/к/комплекту/Qt`. Если CMake находит другой Python, явно укажите `-DPython3_EXECUTABLE=/путь/к/python` с установленным Pillow.
 
 ```sh
 git clone --recurse-submodules https://github.com/DeeTech-Labs/Flint-Flare.git

@@ -3,10 +3,13 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFutureWatcher>
+#include <QPromise>
 #include <QRegularExpression>
 #include <QSerialPortInfo>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QThreadPool>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -42,7 +45,7 @@ PlatformClient::PlatformClient(QObject *parent) : QObject(parent) {
     });
     pairingPoll_.setInterval(1000);
     connect(&pairingPoll_, &QTimer::timeout, this, [this] {
-        if (serial_.isOpen())
+        if (localTrustChannel() && !pending_ && !pairingConfirming_)
             pairing("status");
     });
     installTimeout_.setSingleShot(true);
@@ -75,12 +78,55 @@ PlatformClient::PlatformClient(QObject *parent) : QObject(parent) {
         }
     });
 }
-QVariantList PlatformClient::ports() const {
+QVariantList PlatformClient::enumeratePorts() {
     QVariantList result;
-    for (auto &p : QSerialPortInfo::availablePorts())
-        result.append(QVariantMap{
-            {"path", p.systemLocation()}, {"label", p.portName() + " · " + p.description()}});
+    for (const auto &p : QSerialPortInfo::availablePorts()) {
+        // A different adapter can appear at a previously selected OS path.
+        result.append(QVariantMap{{"path", p.systemLocation()},
+            {"label", p.portName() + " · " + p.description()}, {"serial", p.serialNumber()},
+            {"vendor", p.hasVendorIdentifier() ? int(p.vendorIdentifier()) : -1},
+            {"product", p.hasProductIdentifier() ? int(p.productIdentifier()) : -1}});
+    }
     return result;
+}
+void PlatformClient::refreshPorts() {
+    startPortRefresh({});
+}
+void PlatformClient::connectSelectedUsb(const QVariantMap &selected) {
+    if (!closing_ && !selected.value("path").toString().isEmpty() && ports_.contains(selected))
+        startPortRefresh(selected);
+}
+void PlatformClient::startPortRefresh(const QVariantMap &selected) {
+    if (listingPorts_)
+        return;
+    listingPorts_ = true;
+    // Port discovery may block in the OS. Only copy the enumerator to the
+    // worker so closing Flare never leaves it holding the client or serial_.
+    auto *watcher = new QFutureWatcher<QVariantList>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this,
+        [this, watcher, selected, generation = generation_] {
+            watcher->deleteLater();
+            auto result = watcher->result();
+            if (ports_ != result) {
+                ports_ = std::move(result);
+                emit portsChanged();
+            }
+            // Never reset the current session for a stale click, a missing device
+            // or a replacement on the same path. Signals can switch sessions too.
+            if (!selected.isEmpty() && !closing_ && generation == generation_ &&
+                ports_.contains(selected))
+                connectUsb(selected.value("path").toString());
+            listingPorts_ = false;
+            emit refreshingPortsChanged();
+        });
+    auto promise = std::make_shared<QPromise<QVariantList>>();
+    watcher->setFuture(promise->future());
+    QThreadPool::globalInstance()->start([promise, list = listPorts_] {
+        promise->start();
+        promise->addResult(list());
+        promise->finish();
+    });
+    emit refreshingPortsChanged();
 }
 QVariantList PlatformClient::bleDevices() const {
     return ble_ ? ble_->devices() : QVariantList{};
@@ -93,7 +139,15 @@ void PlatformClient::ensureBle() {
         return;
     ble_ = std::make_unique<BleTransport>();
     connect(ble_.get(), &BleTransport::devicesChanged, this, &PlatformClient::changed);
-    connect(ble_.get(), &BleTransport::pairingCodeChanged, this, &PlatformClient::changed);
+    connect(ble_.get(), &BleTransport::pairingCodeChanged, this, [this] {
+        pairingPoll_.stop();
+        pairingConfirming_ = false;
+        watchPairingCode_.clear();
+        // A code from before the USB-to-BLE handoff cannot approve this challenge.
+        if (!pairingCode().isEmpty() && localTrustChannel())
+            pairing("status");
+        emit changed();
+    });
     connect(ble_.get(), &BleTransport::received, this,
         [this](const QByteArray &bytes) { receive(bytes); });
     connect(ble_.get(), &BleTransport::scanError, this, &PlatformClient::failure);
@@ -219,6 +273,10 @@ void PlatformClient::scanBle() {
     ble_->scan();
     emit changed();
 }
+void PlatformClient::cancelBleScan() {
+    if (ble_)
+        ble_->cancelScan();
+}
 void PlatformClient::connectBle(const QString &address) {
     if (closing_) {
         afterClose_ = [this, address] { connectBle(address); };
@@ -255,12 +313,60 @@ void PlatformClient::openBle(const QString &address) {
     ble_->open(address);
     if (generation != generation_) // Opening can fail synchronously.
         return;
-    status_ = "Подключение BLE…";
+    status_ = tr("Connecting via Bluetooth…");
     emit changed();
 }
 void PlatformClient::confirmPairing(bool accepted) {
-    if (ble_)
-        ble_->confirmPairing(accepted);
+    if (!ble_ || pairingCode().isEmpty())
+        return;
+    if (!accepted) {
+        if (!localTrustChannel()) {
+            ble_->confirmPairing(false);
+            return;
+        }
+        // Stop the agent now (this rejects the pending BlueZ call). Its normal
+        // failure path would close USB before the watch receives the rejection.
+        const auto generation = ++generation_;
+        pairingPoll_.stop();
+        timeout_.stop();
+        queue_.clear();
+        pending_.reset();
+        ble_->close();
+        if (generation != generation_ || !localTrustChannel())
+            return;
+        flint::Writer writer;
+        writer.text("reject");
+        request(flint::Method::pairing, writer.data, [this](auto error, auto data) {
+            const auto state = QString::fromUtf8(
+                reinterpret_cast<const char *>(data.data()), data.size());
+            if (error != flint::Error::ok ||
+                !QRegularExpression(R"(^open=0(?:$|[\s,;]))").match(state).hasMatch()) {
+                fail(tr("The watch did not confirm closing the pairing window."));
+                return;
+            }
+            disconnectDevice();
+        });
+        QTimer::singleShot(3000, this, [this, generation] {
+            if (generation == generation_)
+                fail(tr("The watch did not confirm closing the pairing window."));
+        });
+        return;
+    }
+    if (!canConfirmPairing())
+        return;
+    const auto code = pairingCode();
+    pairingConfirming_ = true;
+    pairingPoll_.stop();
+    flint::Writer writer;
+    writer.text(("confirm=" + code).toStdString());
+    // request() binds the callback to this session generation. A late USB reply
+    // must never approve a different BlueZ challenge, even if its digits match.
+    request(flint::Method::pairing, writer.data, [this, code](auto error, auto) {
+        if (!pairingConfirming_ || code != pairingCode())
+            return;
+        ble_->confirmPairing(error == flint::Error::ok && localTrustChannel());
+    });
+    emit changed();
 }
 void PlatformClient::pairing(const QString &action) {
     if (!serial_.isOpen()) {
@@ -269,17 +375,22 @@ void PlatformClient::pairing(const QString &action) {
     }
     flint::Writer writer;
     writer.text(action.toStdString());
-    request(flint::Method::pairing, writer.data, [this, action](auto error, auto data) {
+    const auto challenge = pairingCode();
+    request(flint::Method::pairing, writer.data, [this, action, challenge](auto error, auto data) {
+        if (pairingConfirming_ || challenge != pairingCode())
+            return;
         if (error != flint::Error::ok) {
             pairingPoll_.stop();
+            watchPairingCode_.clear();
+            emit changed();
             emit failure(platformError(error));
             return;
         }
         const auto state =
             QString::fromUtf8(reinterpret_cast<const char *>(data.data()), data.size());
-        const auto code = QRegularExpression("code=(\\d+)").match(state);
+        const auto code = QRegularExpression(R"((?:^|[\s,;])code=([0-9]{1,6})(?=$|[\s,;]))").match(state);
         watchPairingCode_ = code.hasMatch() ? code.captured(1).rightJustified(6, '0') : QString();
-        if (state.startsWith("open=1")) {
+        if (state.startsWith("open=1") || !challenge.isEmpty()) {
             pairingPoll_.start();
         } else {
             pairingPoll_.stop();

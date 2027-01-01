@@ -5,8 +5,12 @@
             "Python 3 is required to build Ignite packages.": "Для сборки пакетов Ignite нужен Python 3."
         },
         "AppWindow": {
-            "Confirm the same code over the local USB connection.": "Подтвердите тот же код через локальное USB-подключение.",
-            "Reject": "Отклонить"
+            "Reject": "Отклонить",
+            "Reject and connect over USB to verify the code.": "Отклоните запрос и подключите часы по USB для сверки кода.",
+            "Waiting for the watch to confirm…": "Ожидание подтверждения от часов…",
+            "Waiting for the USB code…": "Ожидание кода по USB…",
+            "USB code %1": "Код по USB %1",
+            "The USB code differs. Reject this request.": "Код по USB отличается. Отклоните запрос."
         },
         "UsbLogCard": {
             "Connection status": "Состояние подключения"
@@ -27,8 +31,7 @@
             "Computer metrics with your permission": "Показатели компьютера с вашего разрешения"
         },
         "ConnectionCard": {
-            "Connect your watch": "Подключить часы",
-            "Start simulator": "Запустить симулятор",
+            "USB port": "USB-порт",
             "No USB ports": "Нет USB-портов",
             "Select USB port": "Выберите USB-порт",
             "Refresh USB ports": "Обновить список USB-портов",
@@ -38,7 +41,11 @@
             "Open pairing for 60 seconds": "Открыть сопряжение на 60 секунд",
             "Six-digit code": "Код из шести цифр",
             "Confirm on watch": "Подтвердить на часах",
-            "Reject": "Отклонить"
+            "Reject": "Отклонить",
+            "Cancel scan": "Отменить поиск",
+            "Cancel connection": "Отменить подключение",
+            "Connect your watch": "Подключение часов",
+            "Start simulator": "Запустить симулятор"
         },
         "WatchPreview": {
             "Connect a watch or start the local simulator": "Подключите часы или запустите локальный симулятор",
@@ -93,6 +100,7 @@
             "Restore factory components": "Вернуть заводские компоненты"
         },
         "PlatformClient": {
+            "The watch did not confirm closing the pairing window.": "Часы не подтвердили закрытие окна сопряжения.",
             "Disconnecting…": "Отключение…",
             "Package verification timed out": "Время проверки пакета истекло",
             "Invalid device settings": "Некорректные настройки устройства",
@@ -116,7 +124,9 @@
             "Invalid state": "Некорректное состояние",
             "Stale handle": "Устаревший ресурс",
             "Execution limit exceeded": "Превышен лимит выполнения",
-            "Protocol error": "Ошибка протокола"
+            "Protocol error": "Ошибка протокола",
+            "Connecting via Bluetooth…": "Подключение по Bluetooth…",
+            "Pairing requires a local USB connection.": "Для сопряжения подключите часы к компьютеру по USB."
         }
     }
 }
