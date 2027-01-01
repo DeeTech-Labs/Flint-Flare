@@ -803,15 +803,6 @@ void PlatformClient::pollTimeStatus(uint64_t generation, uint64_t operation) {
         },
         operation);
 }
-void PlatformClient::setOffset(const QString &minutes) {
-    flint::Writer w;
-    w.text("utc_offset");
-    w.text(minutes.toStdString());
-    request(flint::Method::settings_set, w.data, [this](auto e, auto) {
-        if (e != flint::Error::ok)
-            emit failure(platformError(e));
-    });
-}
 void PlatformClient::recover() {
     request(flint::Method::recover, {}, [this](auto e, auto) {
         if (e != flint::Error::ok)

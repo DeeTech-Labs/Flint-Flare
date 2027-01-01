@@ -129,7 +129,6 @@ public:
     Q_INVOKABLE void refreshInfo();
     void readInfo(std::function<void(flint::Error)> callback);
     Q_INVOKABLE void syncTime();
-    Q_INVOKABLE void setOffset(const QString &minutes);
     Q_INVOKABLE void recover();
     Q_INVOKABLE void pairing(const QString &action);
 signals:

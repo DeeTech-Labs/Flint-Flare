@@ -6,6 +6,7 @@
 #include "platform_app/Preview.h"
 #include "platform_app/Sensors.h"
 #include "platform_app/Studio.h"
+#include "platform_app/WatchTimeZone.h"
 #include "services/BackgroundAgent.h"
 #include <QApplication>
 #include <QCommandLineParser>
@@ -57,6 +58,7 @@ int main(int argc, char **argv) {
     Localization localization;
     BackgroundAgent backgroundAgent;
     PlatformClient client;
+    WatchTimeZone watchTimeZone(&client);
     IgniteHub hub(&client);
     Preview preview(&client);
     CompanionService companion(&client);
@@ -66,6 +68,9 @@ int main(int argc, char **argv) {
     QQmlApplicationEngine engine;
     engine.addImageProvider("ignite", new PreviewProvider(&preview));
     engine.rootContext()->setContextProperty("client", &client);
+    engine.rootContext()->setContextProperty("watchTimeZone", &watchTimeZone);
+    QObject::connect(
+        &localization, &Localization::languageChanged, &watchTimeZone, &WatchTimeZone::changed);
     engine.rootContext()->setContextProperty("localization", &localization);
     engine.rootContext()->setContextProperty("backgroundAgent", &backgroundAgent);
     QObject::connect(
@@ -241,6 +246,7 @@ int main(int argc, char **argv) {
             QTemporaryDir files;
             int phase = 0;
             int page = 0;
+            int zoneStep = 0;
         };
         const auto state = std::make_shared<OfflineState>();
         const auto factoryCount = QDir(":/factory").entryList({"*.ignit"}, QDir::Files).size();
@@ -431,6 +437,61 @@ int main(int argc, char **argv) {
                         app.exit(11);
                         return;
                     }
+                    if (watchTimeZone.busy())
+                        return;
+                    auto *toggle = watchPage->findChild<QObject *>("followComputerZone");
+                    auto *field = watchPage->findChild<QObject *>("manualWatchOffset");
+                    auto *apply = watchPage->findChild<QObject *>("applyWatchOffset");
+                    auto *scroll = watchPage->property("contentItem").value<QQuickItem *>();
+                    if (!toggle || !field || !apply || !scroll ||
+                        !watchTimeZone.error().isEmpty()) {
+                        fprintf(stderr, "Time zone controls unavailable: %s\n",
+                            qPrintable(watchTimeZone.error()));
+                        app.exit(21);
+                        return;
+                    }
+                    const bool narrow = state->page == 9;
+                    if (state->zoneStep == 0) {
+                        if (!narrow) {
+                            field->setProperty("text", "+05:45");
+                            if (!apply->property("enabled").toBool() ||
+                                !QMetaObject::invokeMethod(apply, "clicked")) {
+                                app.exit(21);
+                                return;
+                            }
+                        } else {
+                            toggle->setProperty("checked", true);
+                            QMetaObject::invokeMethod(toggle, "toggled");
+                        }
+                        ++state->zoneStep;
+                        return;
+                    }
+                    if (state->zoneStep == 1) {
+                        const auto expected = narrow ? watchTimeZone.computerOffset() : "+05:45";
+                        if (watchTimeZone.followComputer() != narrow ||
+                            watchTimeZone.watchOffset() != expected) {
+                            fprintf(stderr, "Incorrect confirmed offset in watch settings\n");
+                            app.exit(21);
+                            return;
+                        }
+                        if (args.isSet("capture")) {
+                            scroll->setProperty("contentY",
+                                qMax(0.0,
+                                    scroll->property("contentHeight").toDouble() -
+                                        scroll->height()));
+                            ++state->zoneStep;
+                            return;
+                        }
+                    }
+                    if (args.isSet("capture")) {
+                        if (!window->grabWindow().save(args.value("capture") +
+                                (narrow ? ".zone-narrow.png" : ".zone.png"))) {
+                            app.exit(3);
+                            return;
+                        }
+                        scroll->setProperty("contentY", 0);
+                    }
+                    state->zoneStep = 0;
                     watchPage->setProperty("settingsExpanded", false);
                     if (args.isSet("capture"))
                         window->grabWindow().save(args.value("capture") +
@@ -537,10 +598,10 @@ int main(int argc, char **argv) {
                             return;
                         }
                     }
-                    printf(
-                        "Offline QML, all seven pages at two widths, watch disconnect/connect "
-                        "action, binary handshake, Hub "
-                        "install/launch/remove, consent/revocation and shared preview: passed\n");
+                    printf("Offline QML, all seven pages at two widths, watch disconnect/connect "
+                           "action, binary handshake, Hub "
+                           "install/launch/remove, consent/revocation, time zone modes and shared "
+                           "preview: passed\n");
                     app.exit(0);
                 });
                 return;
