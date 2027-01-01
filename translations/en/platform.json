@@ -31,6 +31,10 @@
             "Computer metrics with your permission": "Computer metrics with your permission"
         },
         "ConnectionCard": {
+            "USB port": "USB port",
+            "No USB ports": "No USB ports",
+            "Select USB port": "Select USB port",
+            "Refresh USB ports": "Refresh USB ports",
             "Scan Bluetooth": "Scan Bluetooth",
             "Trust a new Bluetooth device": "Trust a new Bluetooth device",
             "Open pairing over USB, compare the code, and confirm on both sides.": "Open pairing over USB, compare the code, and confirm on both sides.",
@@ -96,6 +100,7 @@
             "Restore factory components": "Restore factory components"
         },
         "PlatformClient": {
+            "The watch did not confirm closing the pairing window.": "The watch did not confirm closing the pairing window.",
             "Disconnecting…": "Disconnecting…",
             "Package verification timed out": "Package verification timed out",
             "Invalid device settings": "Invalid device settings",

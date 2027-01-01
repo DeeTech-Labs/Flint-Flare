@@ -36,6 +36,9 @@ namespace {
 struct Ports {
     std::atomic_int calls{};
     QSemaphore ready;
+    std::atomic_bool replaced{};
+    std::atomic_bool missing{};
+    std::atomic_bool delay{};
 };
 
 // Use the production QML module, real controllers and hit testing.
@@ -75,9 +78,13 @@ public:
         PlatformClientTestAccess::setEnumerator(client, [ports, port, gui] {
             if (QThread::currentThread() == gui)
                 return QVariantList{};
-            if (++ports->calls == 1 && !ports->ready.tryAcquire(1, 10000))
+            if ((++ports->calls == 1 || ports->delay.exchange(false)) &&
+                !ports->ready.tryAcquire(1, 10000))
                 return QVariantList{};
-            return QVariantList{QVariantMap{{"path", port}, {"label", "Flare PTY"}}};
+            if (ports->missing)
+                return QVariantList{};
+            return QVariantList{QVariantMap{{"path", port}, {"label", "Flare PTY"},
+                {"serial", ports->replaced ? "B" : "A"}, {"vendor", 42}, {"product", 10}}};
         });
         client.setAutoSyncTime(false);
         localization.setLanguage("en");
@@ -149,6 +156,15 @@ public:
         CHECK(settled < 1500);
         CHECK(animated ? movingFrames > 0 : movingFrames == 0);
     }
+    void selectUsb() {
+        auto *picker = item("usbPortPicker");
+        until([&] { return picker && picker->isEnabled(); });
+        if (picker->property("currentIndex").toInt() < 0) {
+            picker->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_Down);
+        }
+        CHECK(picker->property("currentIndex").toInt() == 0 && item("connectUsb")->isEnabled());
+    }
     void resize(int width, int height) {
         window->resize(width, height);
         responsive();
@@ -211,6 +227,9 @@ class Watch {
 public:
     std::string code = "123";
     int confirmations = 0;
+    int rejections = 0;
+    bool holdReject = false;
+    flint::Bytes delayed;
     int hello = 0;
     int info = 0;
     Watch() {
@@ -230,6 +249,9 @@ public:
             else if (action == "confirm=000123" && pairingOpen && code == "123") {
                 pairingOpen = false;
                 ++confirmations;
+            } else if (action == "reject" && pairingOpen) {
+                pairingOpen = false;
+                ++rejections;
             } else if (action != "status")
                 return {};
             const auto result = pairingOpen ? "open=1 code=" + code : std::string("open=0");
@@ -249,10 +271,14 @@ public:
         if (count <= 0)
             return;
         usbParser.feed({data, size_t(count)}, [this](flint::Frame frame) {
+            const int previous = rejections;
             auto response = core->process(frame, usb);
             CHECK(response.has_value());
             const auto bytes = flint::encodeFrame(*response);
-            CHECK(::write(port.handle(), bytes.data(), bytes.size()) == ssize_t(bytes.size()));
+            if (holdReject && rejections != previous)
+                delayed = bytes;
+            else
+                CHECK(::write(port.handle(), bytes.data(), bytes.size()) == ssize_t(bytes.size()));
         });
     }
 
@@ -264,12 +290,20 @@ public:
         return QString::fromLocal8Bit(ptsname(master));
     }
     void openUsb(Window &ui) {
-        ui.click("connectUsbButton");
+        ui.selectUsb();
+        ui.click("connectUsb");
         until([&] {
             pumpUsb();
             return ui.client.connected() && ui.client.packageBudgetKnown();
         });
         CHECK(ui.client.transport() == "USB" && ui.client.localTrustChannel());
+        if (!delayed.empty()) {
+            CHECK(
+                ::write(port.handle(), delayed.data(), delayed.size()) == ssize_t(delayed.size()));
+            delayed.clear();
+            ui.responsive();
+            CHECK(ui.client.connected());
+        }
         ui.click("openPairingButton");
         until([&] {
             pumpUsb();
@@ -336,10 +370,11 @@ void scanTimeout(Window &ui, Bluez &bluez, Ports &ports) {
     CHECK(ui.client.bleScanning());
     ui.client.refreshPorts();
     ui.responsive();
-    CHECK(ports.calls == 1 && !ui.item("connectUsbButton")->isEnabled());
+    CHECK(ports.calls == 1 && !ui.item("connectUsb")->isEnabled());
     ports.ready.release();
     const auto stale = bluez.take("GetManagedObjects");
-    until([&] { return ui.item("connectUsbButton")->isEnabled(); });
+    until([&] { return ui.item("usbPortPicker")->isEnabled(); });
+    CHECK(!ui.item("connectUsb")->isEnabled());
     CHECK(ports.calls == 1 && ui.client.ports().size() == 1);
     // Exercise the actual method deadline. Navigation and frames must keep
     // working without a BlueZ response, including away from the connection page.
@@ -362,7 +397,7 @@ void scanTimeout(Window &ui, Bluez &bluez, Ports &ports) {
     CHECK(bluez.pending.isEmpty() && ui.client.bleDevices().isEmpty());
 }
 
-void cancelAndReconnect(Window &ui, Bluez &bluez, Watch &watch) {
+void cancelAndReconnect(Window &ui, Bluez &bluez, Watch &watch, Ports &ports) {
     ui.click("scanBleButton");
     const auto first = bluez.start();
     // The cancel button must remain in the viewport during a live resize.
@@ -429,14 +464,74 @@ void cancelAndReconnect(Window &ui, Bluez &bluez, Watch &watch) {
     watch.exchange(bluez, ui, fresh.service());
     ui.responsive();
     CHECK(ui.client.connected() && !ui.client.connecting());
+    // Keep the live BLE session if the selected port was replaced or removed.
+    ui.selectUsb();
+    ports.replaced = true;
+    ui.click("connectUsb");
+    until([&] { return !ui.client.refreshingPorts(); });
+    CHECK(ui.client.connected() && ui.client.transport() == "BLE");
+    CHECK(ui.item("usbPortPicker")->property("currentIndex").toInt() == -1);
+    ui.selectUsb();
+    ports.missing = true;
+    ui.click("connectUsb");
+    until([&] { return !ui.client.refreshingPorts(); });
+    CHECK(ui.client.connected() && ui.client.ports().isEmpty());
+    ports.missing = false;
+    ui.click("refreshUsbPorts");
+    ui.selectUsb();
+    // A late validation result must not undo an intervening disconnect.
+    ports.delay = true;
+    ui.click("connectUsb");
+    until([&] { return !ports.delay; });
+    ui.responsive();
+    CHECK(ui.client.connected() && ui.client.refreshingPorts());
     // A catalog write can still be in flight when the user disconnects.
     ui.click("disconnectButton");
-    CHECK(!ui.client.connected() && !ui.client.connecting());
+    ports.ready.release();
+    until([&] { return !ui.client.refreshingPorts(); });
+    CHECK(!ui.client.connected() && !ui.client.connecting() && !ui.client.localTrustChannel());
     until([&] { return !bluez.pending.isEmpty(); });
     if (bluez.pending.first().member() == "WriteValue")
         bluez.reply(gattCall(bluez, "WriteValue", rxPath.path(), fresh.service()));
     bluez.reply(gattCall(bluez, "StopNotify", txPath.path(), fresh.service()));
     bluez.reply(gattCall(bluez, "Disconnect", peer, fresh.service()));
+}
+
+void rejectMismatch(Window &ui, Bluez &bluez, Watch &watch, bool delayed) {
+    watch.code = "456";
+    watch.holdReject = delayed;
+    const int previous = watch.rejections;
+    watch.openUsb(ui);
+    selectWatch(ui, bluez);
+    deviceState(bluez, false, {{"Connected", false}});
+    const auto agent = bluez.take("RegisterAgent");
+    const auto pending = pair(bluez, agent);
+    const auto challenge = ask(bluez.bus, agent, "RequestConfirmation", {peerPath, 123u});
+    until([&] {
+        watch.pumpUsb();
+        return ui.item("rejectPairingButton") && ui.client.watchPairingCode() == "000456";
+    });
+    ui.responsive();
+    CHECK(!ui.item("acceptPairingButton")->isEnabled());
+    ui.click("rejectPairingButton");
+    checkAnswer(challenge, false);
+    unregistered(bluez, agent);
+    bluez.reply(pending);
+    CHECK(ui.client.localTrustChannel() && !ui.client.bleActive());
+    until([&] {
+        watch.pumpUsb();
+        return watch.rejections == previous + 1;
+    });
+    if (delayed) {
+        CHECK(!watch.delayed.empty());
+        ui.click("disconnectButton");
+    }
+    until([&] {
+        watch.pumpUsb();
+        return ui.client.transport().isEmpty();
+    });
+    CHECK(!watch.confirmations && !ui.client.connecting() && ui.client.pairingCode().isEmpty());
+    watch.code = "123";
 }
 
 void newPairing(Window &ui, Bluez &bluez, Watch &watch) {
@@ -542,8 +637,10 @@ int main(int argc, char **argv) {
         auto ports = std::make_shared<Ports>();
         Window ui(argc == 3, watch.createPort(), ports);
         scanTimeout(ui, bluez, *ports);
-        cancelAndReconnect(ui, bluez, watch);
+        cancelAndReconnect(ui, bluez, watch, *ports);
         ui.resize(1024, 768);
+        rejectMismatch(ui, bluez, watch, false);
+        rejectMismatch(ui, bluez, watch, true);
         newPairing(ui, bluez, watch);
         rejectWithoutUsb(ui, bluez);
         ui.checkPulse();

@@ -25,6 +25,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - Require SDK development contract `0x20261115` and FLM3 packages with component-local budgets, permissions, capabilities and Lua sections. See [background services](docs/en/background-services.md).
 
 ### Added
+- Refresh the USB port list without disconnecting. Flare keeps the selected path if it is still present and checks it again before connecting. A missing port clears the selection.
 - Explicit background service monitoring, execution/autostart permissions and start/stop/pause/resume/revoke actions through the shared Core, with metadata-only diagnostics and a virtual low-energy simulator policy.
 - Sensor availability/state catalog, explicitly enabled diagnostic leases, bounded sampling and local simulation controls through the shared SDK Core.
 - Confirmed brightness/mute policy settings, localized sensor permission labels and explicit RTC acknowledgement/partial-failure reporting.
@@ -50,6 +51,8 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+- Reject mismatched Linux pairing codes immediately in BlueZ and request closure of the watch pairing window over trusted USB. Report missing confirmation without affecting a new session.
+- Keep the current session if the selected USB port disappears or its reported adapter details change during the connection check.
 - Keep the current page aligned when resizing the window with animations enabled so connection controls remain clickable.
 - Keep Bluetooth controls responsive while the system lists USB ports. Flare refreshes ports in the background on the connection page, independently of Bluetooth updates.
 - Let users cancel Bluetooth scans and pending connections from the connection screen. On Linux the pairing dialog now checks a fresh USB code and waits for the watch to acknowledge confirmation before accepting BlueZ pairing.

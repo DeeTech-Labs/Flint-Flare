@@ -62,6 +62,11 @@ radio behavior, USB hardware and watch interoperability require separate checks.
 
 ## Offline/UI and apps
 
+With testing enabled, Qt Quick Test provides `usb_port_picker`. It checks
+refresh, selection, port removal and replacement without device access.
+Build the `usb_port_tests` target and run `ctest -R '^usb_port_picker$'`
+from the build directory.
+
 desktop_offline runs QML with a disposable simulator and skips port enumeration.
 On Linux, run `companion_tests --simulator-only` and `preview_input_tests --simulator-only`
 from the build directory to skip pseudo-terminal and unavailable Bluetooth bus scenarios.

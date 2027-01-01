@@ -66,6 +66,12 @@ modal dialog. Only a successful USB confirmation reply from this session
 can approve the BlueZ challenge. Cancellation and reconnect invalidate
 pending callbacks.
 
+The dialog's Reject action immediately rejects BlueZ. With trusted USB still
+open, Flare sends `pairing reject` to the watch and allows three seconds for
+the closed state (`open=0`). An error, timeout or unexpected state reports
+that closure was unconfirmed. A reply from an old USB session cannot end a
+new session.
+
 Cancelling rejects a pending challenge and closes the private client.
 Late replies cannot open a new connection. Flare does not remove an existing
 bond or set `Trusted`. The overall connection deadline remains 30 seconds.

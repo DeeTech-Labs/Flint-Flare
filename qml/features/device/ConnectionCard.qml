@@ -8,6 +8,24 @@ AppCard {
     required property var session
     required property bool offline
     required property bool active
+    property var usbPorts: []
+
+    function updatePorts() {
+        const previous = usbPorts[ports.currentIndex]
+        usbPorts = offline ? [] : session.ports
+        const index = previous ? ports.indexOfValue(previous.path) : -1
+        const candidate = usbPorts[index]
+        // Never let a model reset implicitly select another adapter.
+        ports.currentIndex = candidate && candidate.label === previous.label
+                && candidate.serial === previous.serial && candidate.vendor === previous.vendor
+                && candidate.product === previous.product ? index : -1
+    }
+
+    Component.onCompleted: updatePorts()
+    Connections {
+        target: card.session
+        function onPortsChanged() { card.updatePorts() }
+    }
     Timer {
         interval: 3000
         repeat: true
@@ -36,16 +54,28 @@ AppCard {
             AppComboBox {
                 id: ports
                 width: 260
-                model: card.offline ? [] : card.session.ports
+                objectName: "usbPortPicker"
+                model: card.usbPorts
                 textRole: "label"
                 valueRole: "path"
+                enabled: count > 0 && !card.session.refreshingPorts
+                displayText: count === 0 ? qsTr("No USB ports") :
+                    currentIndex < 0 ? qsTr("Select USB port") : currentText
+                Accessible.name: qsTr("USB port")
             }
             AppButton {
-                objectName: "connectUsbButton"
+                objectName: "refreshUsbPorts"
+                iconName: "sync"
+                accessibleName: qsTr("Refresh USB ports")
+                available: !card.offline && !card.session.refreshingPorts
+                onClicked: card.session.refreshPorts()
+            }
+            AppButton {
+                objectName: "connectUsb"
                 iconName: "usb"
                 text: "USB"
-                available: ports.count > 0
-                onClicked: card.session.connectUsb(ports.currentValue)
+                available: !card.offline && !card.session.refreshingPorts && !!ports.currentValue
+                onClicked: card.session.connectSelectedUsb(card.usbPorts[ports.currentIndex])
             }
             AppButton {
                 iconName: "bluetooth"

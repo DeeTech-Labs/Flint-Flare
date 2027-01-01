@@ -33,6 +33,7 @@ class PlatformClient : public QObject {
     Q_PROPERTY(bool packageBudgetKnown READ packageBudgetKnown NOTIFY changed)
     Q_PROPERTY(QVariantMap info READ info NOTIFY changed)
     Q_PROPERTY(QVariantList ports READ ports NOTIFY portsChanged)
+    Q_PROPERTY(bool refreshingPorts READ refreshingPorts NOTIFY refreshingPortsChanged)
     Q_PROPERTY(bool bleScanning READ bleScanning NOTIFY changed)
     Q_PROPERTY(bool bleActive READ bleActive NOTIFY changed)
     Q_PROPERTY(bool canConfirmPairing READ canConfirmPairing NOTIFY changed)
@@ -94,7 +95,9 @@ public:
     }
     std::optional<flint::MemoryBudget> packageBudget() const;
     QVariantList ports() const { return ports_; }
+    bool refreshingPorts() const { return listingPorts_; }
     Q_INVOKABLE void refreshPorts();
+    Q_INVOKABLE void connectSelectedUsb(const QVariantMap &selected);
     bool bleScanning() const { return ble_ && ble_->scanning(); }
     bool bleActive() const { return ble_ && ble_->active(); }
     bool pairingConfirming() const { return pairingConfirming_; }
@@ -134,7 +137,7 @@ public:
     Q_INVOKABLE bool setVirtualSensorValue(
         int source, int channel, double x, double y = 0, double z = 0);
     Q_INVOKABLE bool advanceSimulation(int milliseconds);
-    Q_INVOKABLE void connectUsb(const QString &port);
+    void connectUsb(const QString &port);
     Q_INVOKABLE void scanBle();
     Q_INVOKABLE void cancelBleScan();
     Q_INVOKABLE void connectBle(const QString &address);
@@ -149,6 +152,7 @@ public:
 signals:
     void changed();
     void portsChanged();
+    void refreshingPortsChanged();
     void timeSyncChanged();
     void ready();
     void infoReady();
@@ -181,6 +185,7 @@ private:
         std::optional<uint64_t> timeSync);
     void refreshBlePolicy();
     bool bleEnabled_{}, blePolicyKnown_{}, blePolicyBusy_{};
+    void startPortRefresh(const QVariantMap &selected);
     static QVariantList enumeratePorts();
     std::function<QVariantList()> listPorts_ = enumeratePorts;
     QVariantList ports_;

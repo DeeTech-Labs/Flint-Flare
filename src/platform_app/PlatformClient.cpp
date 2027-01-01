@@ -80,27 +80,45 @@ PlatformClient::PlatformClient(QObject *parent) : QObject(parent) {
 }
 QVariantList PlatformClient::enumeratePorts() {
     QVariantList result;
-    for (auto &p : QSerialPortInfo::availablePorts())
-        result.append(QVariantMap{
-            {"path", p.systemLocation()}, {"label", p.portName() + " · " + p.description()}});
+    for (const auto &p : QSerialPortInfo::availablePorts()) {
+        // A different adapter can appear at a previously selected OS path.
+        result.append(QVariantMap{{"path", p.systemLocation()},
+            {"label", p.portName() + " · " + p.description()}, {"serial", p.serialNumber()},
+            {"vendor", p.hasVendorIdentifier() ? int(p.vendorIdentifier()) : -1},
+            {"product", p.hasProductIdentifier() ? int(p.productIdentifier()) : -1}});
+    }
     return result;
 }
 void PlatformClient::refreshPorts() {
+    startPortRefresh({});
+}
+void PlatformClient::connectSelectedUsb(const QVariantMap &selected) {
+    if (!closing_ && !selected.value("path").toString().isEmpty() && ports_.contains(selected))
+        startPortRefresh(selected);
+}
+void PlatformClient::startPortRefresh(const QVariantMap &selected) {
     if (listingPorts_)
         return;
     listingPorts_ = true;
     // Port discovery may block in the OS. Only copy the enumerator to the
     // worker so closing Flare never leaves it holding the client or serial_.
     auto *watcher = new QFutureWatcher<QVariantList>(this);
-    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
-        watcher->deleteLater();
-        listingPorts_ = false;
-        auto result = watcher->result();
-        if (ports_ != result) {
-            ports_ = std::move(result);
-            emit portsChanged();
-        }
-    });
+    connect(watcher, &QFutureWatcherBase::finished, this,
+        [this, watcher, selected, generation = generation_] {
+            watcher->deleteLater();
+            auto result = watcher->result();
+            if (ports_ != result) {
+                ports_ = std::move(result);
+                emit portsChanged();
+            }
+            // Never reset the current session for a stale click, a missing device
+            // or a replacement on the same path. Signals can switch sessions too.
+            if (!selected.isEmpty() && !closing_ && generation == generation_ &&
+                ports_.contains(selected))
+                connectUsb(selected.value("path").toString());
+            listingPorts_ = false;
+            emit refreshingPortsChanged();
+        });
     auto promise = std::make_shared<QPromise<QVariantList>>();
     watcher->setFuture(promise->future());
     QThreadPool::globalInstance()->start([promise, list = listPorts_] {
@@ -108,6 +126,7 @@ void PlatformClient::refreshPorts() {
         promise->addResult(list());
         promise->finish();
     });
+    emit refreshingPortsChanged();
 }
 QVariantList PlatformClient::bleDevices() const {
     return ble_ ? ble_->devices() : QVariantList{};
@@ -301,7 +320,36 @@ void PlatformClient::confirmPairing(bool accepted) {
     if (!ble_ || pairingCode().isEmpty())
         return;
     if (!accepted) {
-        ble_->confirmPairing(false);
+        if (!localTrustChannel()) {
+            ble_->confirmPairing(false);
+            return;
+        }
+        // Stop the agent now (this rejects the pending BlueZ call). Its normal
+        // failure path would close USB before the watch receives the rejection.
+        const auto generation = ++generation_;
+        pairingPoll_.stop();
+        timeout_.stop();
+        queue_.clear();
+        pending_.reset();
+        ble_->close();
+        if (generation != generation_ || !localTrustChannel())
+            return;
+        flint::Writer writer;
+        writer.text("reject");
+        request(flint::Method::pairing, writer.data, [this](auto error, auto data) {
+            const auto state = QString::fromUtf8(
+                reinterpret_cast<const char *>(data.data()), data.size());
+            if (error != flint::Error::ok ||
+                !QRegularExpression(R"(^open=0(?:$|[\s,;]))").match(state).hasMatch()) {
+                fail(tr("The watch did not confirm closing the pairing window."));
+                return;
+            }
+            disconnectDevice();
+        });
+        QTimer::singleShot(3000, this, [this, generation] {
+            if (generation == generation_)
+                fail(tr("The watch did not confirm closing the pairing window."));
+        });
         return;
     }
     if (!canConfirmPairing())

@@ -31,6 +31,10 @@
             "Computer metrics with your permission": "Показатели компьютера с вашего разрешения"
         },
         "ConnectionCard": {
+            "USB port": "USB-порт",
+            "No USB ports": "Нет USB-портов",
+            "Select USB port": "Выберите USB-порт",
+            "Refresh USB ports": "Обновить список USB-портов",
             "Scan Bluetooth": "Поиск Bluetooth",
             "Trust a new Bluetooth device": "Подключение нового Bluetooth-устройства",
             "Open pairing over USB, compare the code, and confirm on both sides.": "Откройте сопряжение через USB, сравните код и подтвердите его с обеих сторон.",
@@ -96,6 +100,7 @@
             "Restore factory components": "Вернуть заводские компоненты"
         },
         "PlatformClient": {
+            "The watch did not confirm closing the pairing window.": "Часы не подтвердили закрытие окна сопряжения.",
             "Disconnecting…": "Отключение…",
             "Package verification timed out": "Время проверки пакета истекло",
             "Invalid device settings": "Некорректные настройки устройства",

@@ -73,6 +73,11 @@ ctest --test-dir build/docs-flare -R '^bluez_(discovery|pairing|gatt|ui|ui_anima
 
 ## Offline и UI-проверки
 
+При включённых тестах нужен Qt Quick Test. Тест `usb_port_picker` проверяет
+обновление списка, сохранение выбора, исчезновение и замену USB-порта без
+обращения к устройствам. Соберите цель `usb_port_tests` и запустите
+`ctest -R '^usb_port_picker$'` из каталога сборки.
+
 CTest desktop_offline запускает настоящее QML приложение с временным Simulator, без
 подключения USB/BLE и без перечисления портов. Для отдельных проверок на Linux
 запустите `companion_tests --simulator-only` и `preview_input_tests --simulator-only`
