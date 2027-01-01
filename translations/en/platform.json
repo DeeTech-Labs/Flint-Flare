@@ -27,6 +27,11 @@
             "Computer metrics with your permission": "Computer metrics with your permission"
         },
         "ConnectionCard": {
+            "Connect your watch": "Connect your watch",
+            "Start simulator": "Start simulator",
+            "No USB ports": "No USB ports",
+            "Select USB port": "Select USB port",
+            "Refresh USB ports": "Refresh USB ports",
             "Scan Bluetooth": "Scan Bluetooth",
             "Trust a new Bluetooth device": "Trust a new Bluetooth device",
             "Open pairing over USB, compare the code, and confirm on both sides.": "Open pairing over USB, compare the code, and confirm on both sides.",

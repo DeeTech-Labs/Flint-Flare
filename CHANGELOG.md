@@ -28,6 +28,7 @@ Application versions in `CMakeLists.txt` aim to follow
 ### Added
 - Choose a fixed watch offset or follow this computer’s time zone in My watch. Flare checks for daylight saving and zone changes while connected and confirms the offset on reconnect. Offline watches keep their last offset. The automatic UTC sync preference is separate.
 - Test builds now require Qt Test for the offline time zone suite.
+- Refresh the USB port list without disconnecting. Flare keeps the selected path if it is still present and checks it again before connecting. A missing port clears the selection.
 - Explicit background service monitoring, execution/autostart permissions and start/stop/pause/resume/revoke actions through the shared Core, with metadata-only diagnostics and a virtual low-energy simulator policy.
 - Sensor availability/state catalog, explicitly enabled diagnostic leases, bounded sampling and local simulation controls through the shared SDK Core.
 - Confirmed brightness/mute policy settings, localized sensor permission labels and explicit RTC acknowledgement/partial-failure reporting.

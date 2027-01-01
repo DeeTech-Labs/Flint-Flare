@@ -52,6 +52,9 @@ Physical radio behavior and interoperability with a watch require separate check
 
 ## Offline/UI and apps
 
+The Qt Quick Test `usb_port_picker` checks refresh, selection and port
+removal with a simulated session and no device access.
+
 desktop_offline runs QML with a disposable simulator and skips port enumeration.
 On Linux, run `companion_tests --simulator-only` and `preview_input_tests --simulator-only`
 from the build directory to skip pseudo-terminal and unavailable Bluetooth bus scenarios.
