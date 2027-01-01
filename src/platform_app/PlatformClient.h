@@ -63,8 +63,7 @@ public:
     bool autoSyncTime() const;
     void setAutoSyncTime(bool enabled);
     bool timeSyncBusy() const {
-        return timeSyncState_ == TimeSyncState::Preparing ||
-            timeSyncState_ == TimeSyncState::Pending;
+        return preparingTimeSync() || timeSyncState_ == TimeSyncState::Pending;
     }
     bool timeSynced() const {
         return timeSyncState_ == TimeSyncState::Succeeded;
@@ -165,14 +164,25 @@ signals:
 
 private:
     OffsetStatus offsetStatus_{OffsetStatus::Ready};
-    enum class TimeSyncState { Idle, Preparing, Pending, Succeeded, Failed };
+    enum class TimeSyncState {
+        Idle,
+        PreparingManual,
+        PreparingAutomatic,
+        Pending,
+        Succeeded,
+        Failed
+    };
     TimeSyncState timeSyncState_{TimeSyncState::Idle};
     QString timeSyncError_;
     uint64_t timeSyncOperation_{};
     QTimer timeSyncTimeout_;
     QDeadlineTimer timeSyncDeadline_;
     void beginTimeSync(bool automatic);
-    void dispatchTimeSync(bool requireOffset);
+    bool preparingTimeSync() const {
+        return timeSyncState_ == TimeSyncState::PreparingManual ||
+            timeSyncState_ == TimeSyncState::PreparingAutomatic;
+    }
+    void dispatchTimeSync();
     bool currentTimeSync(uint64_t operation);
     void expireTimeSync();
     void pollTimeStatus(uint64_t generation, uint64_t operation);
