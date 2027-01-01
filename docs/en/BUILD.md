@@ -92,6 +92,8 @@ refresh, selection, port removal and replacement without device access.
 Build the `usb_port_tests` target and run `ctest -R '^usb_port_picker$'`
 from the build directory.
 
+The checks advance on simulator signals and rendered frames. `desktop_offline` verifies seven pages at widths of 1320 and 540 pixels, then checks the offset and UTC confirmation after reconnecting. The scenario deadlines are 15 seconds for `desktop_offline` and 20 seconds for `background_service_ui`, including any capture writes. On timeout, check the reported `phase`. During page navigation, `page` 1–7 covers the wide window and 8–14 the narrow window. The `zoneStep` field identifies the current time zone check.
+
 desktop_offline runs QML with a disposable simulator and skips port enumeration.
 On Linux, run `companion_tests --simulator-only` and `preview_input_tests --simulator-only`
 from the build directory to skip pseudo-terminal and unavailable Bluetooth bus scenarios.
