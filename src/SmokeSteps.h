@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QDeadlineTimer>
+#include <QQmlIncubator>
 #include <QQuickWindow>
 #include <QTimer>
 #include <cstdio>
@@ -33,6 +34,10 @@ public:
     void wake() {
         if (!finished_ && !waitingForFrame_ && !next_.isActive())
             next_.start(0);
+    }
+
+    bool loadingItems() const {
+        return window_->incubationController()->incubatingObjectCount() != 0;
     }
 
     void afterFrame() {
