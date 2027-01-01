@@ -9,10 +9,13 @@ process PATH; installing an already compiled .ignit does not.
 
 ## Connect
 
-On Connection, use the refresh button beside the USB port list. Refreshing keeps the
-current connection. If the selected port disappears, choose a port again. If the list
-is empty, check the cable and refresh. Select a port and click USB. Flare checks the
-port again before connecting. Wait for a compatible handshake and device details.
+Open Connection. Flare checks USB ports in the background every three seconds
+while this page is visible and the port menu is closed. You can start a Bluetooth
+scan immediately. The refresh button beside the USB list keeps the current
+connection. If the list is empty, check the cable and refresh. Select a port
+and click USB. Flare checks the selected port again before switching sessions.
+If it disappeared or its reported details changed, select it again. Wait for
+the handshake and device details.
 Close a serial monitor occupying the port. First BLE pairing: retain trusted USB, click
 Open pairing for 60 seconds → Scan Bluetooth → select device → BLE; compare code and confirm
 through the shown trusted USB path. Cancel mismatches/no trusted path. A board may lack a
@@ -24,10 +27,19 @@ On Linux, a scan runs for 12 seconds once started. Select the watch and click
 enabled on the computer. The system discovery indicator may stay active while
 other applications are scanning.
 
-For a new Linux pairing, check all six digits against the trusted USB code.
-Choose **Reject** if the code is missing or different. The prompt expires
-after at most 25 seconds. To retry, reopen pairing over USB and select BLE
-again. An existing pairing normally skips the prompt.
+**Cancel scan** stops the search and keeps an existing USB session open.
+**Cancel connection** ends a pending connection attempt. You can then
+choose BLE again.
+
+For a new Linux pairing, keep USB connected. Compare all six digits in the
+popup with the USB code. **Codes match** becomes available only when both
+codes agree. Selecting it sends confirmation to the watch over USB. Flare
+waits for the watch to acknowledge before accepting the BlueZ request.
+Choose **Reject** if a code is missing or different. Flare declines the BlueZ
+request immediately and asks the watch over USB to close pairing. If Flare
+cannot confirm closure, check the watch before retrying. The prompt expires after
+at most 25 seconds. To retry, reopen pairing over USB and select BLE again.
+An existing pairing normally skips the prompt.
 
 After pairing, wait for the watch details. On Linux, Flare checks the FlinT
 service and subscribes to watch replies. If interrupted, scan again and

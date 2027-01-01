@@ -128,6 +128,16 @@ void BleTransport::scan() {
 #endif
     emit devicesChanged();
 }
+void BleTransport::cancelScan() {
+    if (!scanning()) return;
+#ifdef FLINT_BLUEZ_DBUS
+    m_bluezDiscovery.stop();
+    emit devicesChanged();
+#else
+    m_discovery->stop();
+#endif
+}
+
 void BleTransport::open(const QString& id) {
     // Closing a pending code dialog can synchronously trigger another request.
     const auto nextGeneration = m_generation + 1;

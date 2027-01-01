@@ -32,14 +32,14 @@ during the Companion handshake. Update Flare and the firmware together so both u
 
 Generated registries/factory/examples live under build/.../platform/generated, not source snapshots.
 
-## Linux Bluetooth discovery, pairing and GATT tests
+## Linux Bluetooth and Flare UI tests
 
-With `BUILD_TESTING=ON`, install `dbus-daemon`. To run the focused tests
+With `BUILD_TESTING=ON`, install `dbus-daemon` and Qt Test. The UI test uses `/dev/ptmx` for a pseudo-terminal. To run the focused tests
 without a watch or Bluetooth adapter, use the project root.
 
 ```sh
-cmake --build build/docs-flare --target bluez_discovery_tests --parallel 1
-ctest --test-dir build/docs-flare -R '^bluez_(discovery|pairing|gatt)$' --output-on-failure
+cmake --build build/docs-flare --target bluez_discovery_tests bluez_ui_tests --parallel 1
+ctest --test-dir build/docs-flare -R '^bluez_(discovery|pairing|gatt|ui|ui_animated)$' --parallel 1 --output-on-failure
 ```
 
 Each test launches a private D-Bus daemon. A test service delays, rejects
@@ -48,12 +48,26 @@ rescans, disconnect and session cleanup. The pairing test checks numeric
 comparison, sender and device validation, rejection and late replies.
 The GATT test exercises delayed connection and service discovery, indication
 subscription, acknowledged writes, cancellation and rapid reconnection.
-Physical radio behavior and interoperability with a watch require separate checks.
+
+`bluez_ui_animated` runs the Flare window with animations enabled and
+`bluez_ui` repeats the same flow with animations disabled. Both use Qt Quick
+software rendering and isolated preferences. Qt Test clicks Connect as soon
+as the window is exposed. Use `ctest -V` to see window startup, click times,
+the first frame, the end of the page transition and the longest GUI timer gap.
+The test checks the rendered position of the page before clicking Scan Bluetooth.
+The 1.5-second limit detects stalls under load. It is not a frame rate target.
+
+The test delays USB enumeration and BlueZ replies while checking GUI timer
+delivery and frame swaps. The port list contains only a pseudo-terminal.
+The pinned SDK Core processes the `hello` and `info` frames. GPU effects,
+radio behavior, USB hardware and watch interoperability require separate checks.
 
 ## Offline/UI and apps
 
-The Qt Quick Test `usb_port_picker` checks refresh, selection and port
-removal with a simulated session and no device access.
+With testing enabled, Qt Quick Test provides `usb_port_picker`. It checks
+refresh, selection, port removal and replacement without device access.
+Build the `usb_port_tests` target and run `ctest -R '^usb_port_picker$'`
+from the build directory.
 
 desktop_offline runs QML with a disposable simulator and skips port enumeration.
 On Linux, run `companion_tests --simulator-only` and `preview_input_tests --simulator-only`

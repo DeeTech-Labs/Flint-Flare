@@ -25,8 +25,7 @@ add_subdirectory("${FLINT_PLATFORM_DIR}" platform)
 # Consume the SDK's build-local outputs, never source-tree package snapshots.
 get_directory_property(FLINT_FACTORY_DIR DIRECTORY "${FLINT_PLATFORM_DIR}" DEFINITION FLINT_FACTORY_DIR)
 get_directory_property(FLINT_EXAMPLES_DIR DIRECTORY "${FLINT_PLATFORM_DIR}" DEFINITION FLINT_EXAMPLES_DIR)
-qt_add_executable(flint_flare
-    src/main.cpp
+set(FLINT_APP_SOURCES
     src/platform_app/WatchTimeZone.cpp src/platform_app/WatchTimeZone.h
     src/platform_app/BackgroundServices.cpp src/platform_app/BackgroundServices.h
     src/platform_app/Sensors.cpp src/platform_app/Sensors.h
@@ -42,6 +41,7 @@ qt_add_executable(flint_flare
     src/services/BackgroundAgent.cpp src/services/BackgroundAgent.h
     src/localization/Localization.cpp src/localization/Localization.h
 )
+qt_add_executable(flint_flare src/main.cpp ${FLINT_APP_SOURCES})
 target_include_directories(flint_flare PRIVATE src)
 target_link_libraries(flint_flare PRIVATE flint_platform Qt6::Quick Qt6::QuickControls2 Qt6::SerialPort Qt6::Bluetooth Qt6::Widgets)
 target_compile_definitions(flint_flare PRIVATE FLINT_FLARE_VERSION="${PROJECT_VERSION}")
@@ -68,6 +68,11 @@ qt_add_resources(flint_flare fonts PREFIX "/fonts" BASE "${CMAKE_CURRENT_SOURCE_
 file(GLOB_RECURSE FLINT_TRANSLATIONS CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" translations/*.json)
 qt_add_resources(flint_flare translations PREFIX "/" FILES ${FLINT_TRANSLATIONS})
 qt_add_shaders(flint_flare atmosphere PREFIX "/shaders" BASE "${CMAKE_CURRENT_SOURCE_DIR}/shaders" FILES shaders/atmosphere.frag shaders/accent.frag)
+if(BUILD_TESTING)
+    find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
+    qt_query_qml_module(flint_flare QMLDIR FLINT_APP_QMLDIR)
+    set_source_files_properties("${FLINT_APP_QMLDIR}" PROPERTIES QT_RESOURCE_ALIAS qmldir)
+endif()
 if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_program(DBUS_DAEMON dbus-daemon REQUIRED)
     qt_add_executable(bluez_discovery_tests
@@ -83,6 +88,23 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME bluez_pairing COMMAND bluez_discovery_tests "${DBUS_DAEMON}" pairing)
     add_test(NAME bluez_gatt COMMAND bluez_discovery_tests "${DBUS_DAEMON}" gatt)
     set_tests_properties(bluez_discovery bluez_pairing bluez_gatt PROPERTIES TIMEOUT 35)
+
+    # Exercise the production window and controllers without shipping test entry points.
+    qt_add_executable(bluez_ui_tests tests/bluez_ui.cpp ${FLINT_APP_SOURCES})
+    target_include_directories(bluez_ui_tests PRIVATE src)
+    target_compile_definitions(bluez_ui_tests PRIVATE FLINT_BLUEZ_DBUS FLINT_FLARE_VERSION="${PROJECT_VERSION}")
+    target_link_libraries(bluez_ui_tests PRIVATE Flint::Platform Qt6::Quick Qt6::QuickControls2
+        Qt6::SerialPort Qt6::Bluetooth Qt6::Widgets Qt6::DBus Qt6::Test)
+    qt_add_resources(bluez_ui_tests ui_qml PREFIX "/qt/qml/Flint/Flare" FILES ${FLINT_QML} "${FLINT_APP_QMLDIR}")
+    qt_add_resources(bluez_ui_tests ui_translations PREFIX "/" FILES ${FLINT_TRANSLATIONS})
+    qt_add_resources(bluez_ui_tests ui_icons PREFIX "/icons" BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons" FILES ${FLINT_ICONS})
+    qt_add_resources(bluez_ui_tests ui_fonts PREFIX "/fonts" BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts" FILES ${FLINT_FONTS})
+    qt_add_resources(bluez_ui_tests ui_factory PREFIX "/factory" BASE "${FLINT_FACTORY_DIR}" FILES ${FLINT_FACTORY})
+    qt_add_shaders(bluez_ui_tests ui_atmosphere PREFIX "/shaders" BASE "${CMAKE_CURRENT_SOURCE_DIR}/shaders"
+        FILES shaders/atmosphere.frag shaders/accent.frag)
+    add_test(NAME bluez_ui COMMAND bluez_ui_tests "${DBUS_DAEMON}")
+    add_test(NAME bluez_ui_animated COMMAND bluez_ui_tests "${DBUS_DAEMON}" animated)
+    set_tests_properties(bluez_ui bluez_ui_animated PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "Binding loop detected;ReferenceError:;TypeError:")
 endif()
 
 if(BUILD_TESTING)
@@ -93,7 +115,6 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/memory-budget.json" "${FLINT_BUDGET_PACKAGE}"
         DEPENDS tests/memory-budget.json ${FLINT_COMPILER_SOURCES} VERBATIM)
     add_custom_target(flare_budget_package DEPENDS "${FLINT_BUDGET_PACKAGE}")
-    find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
     qt_add_executable(timezone_tests
         tests/timezone.cpp
         src/platform_app/PlatformClient.cpp src/platform_app/PlatformClient.h
@@ -152,7 +173,6 @@ install(DIRECTORY docs DESTINATION ${CMAKE_INSTALL_DATADIR}/FlintFlare
 install(FILES assets/fonts/OFL.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/FlintFlare/third_party/Lato)
 
 if(BUILD_TESTING AND FLINT_ENABLE_LUA)
-    find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
     qt_add_executable(preview_input_tests
         tests/preview_input.cpp
         src/platform_app/PlatformClient.cpp src/platform_app/PlatformClient.h
@@ -175,8 +195,6 @@ if(BUILD_TESTING AND FLINT_ENABLE_LUA)
     endif()
     qt_add_resources(preview_input_tests test_factory PREFIX "/factory"
         BASE "${FLINT_FACTORY_DIR}" FILES ${FLINT_FACTORY})
-    qt_query_qml_module(flint_flare QMLDIR FLINT_APP_QMLDIR)
-    set_source_files_properties("${FLINT_APP_QMLDIR}" PROPERTIES QT_RESOURCE_ALIAS qmldir)
     qt_add_resources(preview_input_tests preview_qml PREFIX "/qt/qml/Flint/Flare"
         FILES ${FLINT_QML} "${FLINT_APP_QMLDIR}")
     qt_add_resources(preview_input_tests preview_fixture PREFIX "/" FILES tests/preview_gestures.qml)
