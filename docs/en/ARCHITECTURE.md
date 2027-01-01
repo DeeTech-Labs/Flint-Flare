@@ -52,6 +52,11 @@ Flare opens a separate D-Bus connection for each scan. Ending a scan
 releases only its own session, so the system discovery indicator can
 stay active while another client scans.
 
+Flare subscribes to the selected BlueZ owner before requesting the initial
+object list. It applies device additions, removals and property updates received
+while waiting for the reply in arrival order. The initial results appear only
+after BlueZ confirms the scan. Cancelling discards the queued changes.
+
 Discovery, BLE filtering and stop requests run asynchronously. Cancellation
 immediately excludes results from the old session. If BlueZ acknowledges
 a start late, Flare sends a stop from the same caller. The private connection
