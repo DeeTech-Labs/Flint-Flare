@@ -59,7 +59,7 @@ ctest --test-dir build/docs-flare -R '^bluez_(discovery|pairing)$' --output-on-f
 
 ## Offline и UI-проверки
 
-При наличии `qmltestrunner` тест `usb_port_picker` проверяет обновление списка, сохранение
+Тест Qt Quick Test `usb_port_picker` проверяет обновление списка, сохранение
 выбора и исчезновение порта на имитации подключения без обращения к устройствам.
 
 CTest desktop_offline запускает настоящее QML приложение с временным Simulator, без
