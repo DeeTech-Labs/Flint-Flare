@@ -51,7 +51,19 @@ closes on timeout. Device disconnect and agent removal are queued without
 waiting for acknowledgement. Delivery of the disconnect request during
 application exit is best effort.
 
-Pairing starts only after you select a device and press BLE. Agent registration
-and Qt Bluetooth operations during pairing can still wait for BlueZ.
-For a new pairing, verify the code through the trusted USB connection
-before confirming. Other operating systems continue to use Qt Bluetooth discovery.
+## Bluetooth pairing on Linux
+
+Selecting a device and pressing BLE starts a separate asynchronous D-Bus
+session. Flare checks that the BlueZ owner, adapter and device address match
+the scan. If BlueZ already reports `Paired`, Flare proceeds to GATT.
+Otherwise the same private client registers a `DisplayYesNo` agent and
+requests `Device1.Pair`. The agent accepts a numeric challenge only from
+that BlueZ owner for the selected device. The user must compare the code
+over trusted USB and explicitly accept it within 25 seconds. Flare checks
+`Paired` again after a successful reply before creating the Qt GATT controller.
+
+Cancelling rejects a pending challenge and closes the private client.
+Late replies cannot open a new connection. Flare does not remove an existing
+bond or set `Trusted`. The overall connection deadline remains 30 seconds.
+Subsequent GATT operations use Qt Bluetooth. Other operating systems keep
+their existing Qt Bluetooth workflow.

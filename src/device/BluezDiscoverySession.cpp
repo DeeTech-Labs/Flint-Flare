@@ -1,16 +1,13 @@
 #include "BluezDiscoverySession.h"
 #ifdef FLINT_BLUEZ_DBUS
+#include "BluezBus.h"
 #include <QBluetoothAddress>
 #include <QCoreApplication>
 #include <QDBusMetaType>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
-#include <QFutureWatcher>
-#include <QPromise>
-#include <QThreadPool>
 #include <QTimer>
-#include <QUuid>
 #include <memory>
 #include <utility>
 
@@ -23,17 +20,6 @@ constexpr auto deviceInterface = "org.bluez.Device1";
 constexpr auto managerInterface = "org.freedesktop.DBus.ObjectManager";
 constexpr auto propertiesInterface = "org.freedesktop.DBus.Properties";
 
-// connectToBus includes the initial bus handshake. Keep even that off the GUI thread.
-// Dropping the private connection also releases the caller if BlueZ never replies.
-struct Buses {
-    QDBusConnection peer = QDBusConnection::systemBus();
-    QString name = "flare-discovery-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
-    QDBusConnection scan = QDBusConnection::connectToBus(QDBusConnection::SystemBus, name);
-    ~Buses() {
-        QDBusConnection::disconnectFromBus(name);
-    }
-};
-
 QDBusMessage method(
     const QString &owner, const QString &path, const QString &interface, const QString &member) {
     auto message = QDBusMessage::createMethodCall(owner, path, interface, member);
@@ -45,7 +31,7 @@ QDBusMessage method(
 class BluezScan final : public QObject {
     Q_OBJECT
     BluezDiscoverySession *session;
-    std::shared_ptr<Buses> buses;
+    std::shared_ptr<BluezBus> buses;
     QString owner, adapter;
     QMap<QString, QVariantMap> devices;
     enum class Phase { Preparing, Starting, Active, Stopping };
@@ -54,7 +40,7 @@ class BluezScan final : public QObject {
 
     template <typename Callback> void request(const QDBusMessage &message, Callback callback) {
         auto *watcher =
-            new QDBusPendingCallWatcher(buses->scan.asyncCall(message, callTimeout), this);
+            new QDBusPendingCallWatcher(buses->connection.asyncCall(message, callTimeout), this);
         connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, callback] {
             watcher->deleteLater();
             callback(watcher->reply());
@@ -74,10 +60,10 @@ class BluezScan final : public QObject {
         if (!session)
             return;
         deadline.stop();
-        if (!buses->scan.isConnected())
-            return fail(buses->scan.lastError().name());
+        if (!buses->connection.isConnected())
+            return fail(buses->connection.lastError().name());
         auto *service = new QDBusServiceWatcher(
-            "org.bluez", buses->scan, QDBusServiceWatcher::WatchForOwnerChange, this);
+            "org.bluez", buses->connection, QDBusServiceWatcher::WatchForOwnerChange, this);
         connect(service, &QDBusServiceWatcher::serviceOwnerChanged, this,
             [this](const QString &, const QString &, const QString &current) {
                 if (!owner.isEmpty() && current != owner)
@@ -123,7 +109,7 @@ class BluezScan final : public QObject {
                 }
                 if (adapter.isEmpty())
                     return fail("No adapter");
-                auto &bus = buses->scan;
+                auto &bus = buses->connection;
                 if (!bus.connect(owner, "/", managerInterface, "InterfacesAdded", this,
                         SLOT(added(QDBusMessage))) ||
                     !bus.connect(owner, "/", managerInterface, "InterfacesRemoved", this,
@@ -273,18 +259,9 @@ public:
             if (!session)
                 return;
             deadline.start(callTimeout);
-            auto *watcher = new QFutureWatcher<std::shared_ptr<Buses>>(this);
-            connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
-                buses = watcher->result();
-                watcher->deleteLater();
+            BluezBus::open(this, [this](std::shared_ptr<BluezBus> result) {
+                buses = std::move(result);
                 resolveOwner();
-            });
-            auto promise = std::make_shared<QPromise<std::shared_ptr<Buses>>>();
-            watcher->setFuture(promise->future());
-            QThreadPool::globalInstance()->start([promise] {
-                promise->start();
-                promise->addResult(std::make_shared<Buses>());
-                promise->finish();
             });
         });
     }
