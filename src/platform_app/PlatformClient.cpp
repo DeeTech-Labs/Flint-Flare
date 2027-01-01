@@ -861,33 +861,33 @@ void PlatformClient::completeTimeSync(bool success, const QString &error) {
 }
 void PlatformClient::setOffsetStatus(OffsetStatus status) {
     offsetStatus_ = status;
-    if (timeSyncState_ == TimeSyncState::Preparing)
-        dispatchTimeSync(true);
+    dispatchTimeSync();
 }
 void PlatformClient::syncTime() {
-    // An explicit UTC sync remains available after a previous offset error.
     beginTimeSync(false);
 }
 void PlatformClient::beginTimeSync(bool automatic) {
     if (!connected_ || timeSyncBusy())
         return;
     const auto operation = ++timeSyncOperation_;
-    timeSyncState_ = TimeSyncState::Preparing;
+    // Remember the initiating action across an asynchronous offset check.
+    timeSyncState_ = automatic ? TimeSyncState::PreparingAutomatic : TimeSyncState::PreparingManual;
     timeSyncError_.clear();
     timeSyncDeadline_.setRemainingTime(timeSyncTimeout_.interval(), Qt::PreciseTimer);
     timeSyncTimeout_.start();
     emit timeSyncChanged();
     if (operation == timeSyncOperation_)
-        dispatchTimeSync(automatic);
+        dispatchTimeSync();
 }
-void PlatformClient::dispatchTimeSync(bool requireOffset) {
-    // Setting the first valid epoch can trigger alarms in the watch's current local time.
-    // Keep time_set out of the queue until the new offset has been read back.
+void PlatformClient::dispatchTimeSync() {
+    // Both requests wait for the check. Only automatic sync requires a confirmed offset
+    // because setting the first valid epoch can trigger alarms in the previous zone.
     const auto generation = generation_, operation = timeSyncOperation_;
-    if (timeSyncState_ != TimeSyncState::Preparing || offsetStatus_ == OffsetStatus::Checking ||
+    if (!preparingTimeSync() || offsetStatus_ == OffsetStatus::Checking ||
         !currentTimeSync(operation))
         return;
-    if (requireOffset && offsetStatus_ == OffsetStatus::Failed) {
+    if (timeSyncState_ == TimeSyncState::PreparingAutomatic &&
+        offsetStatus_ == OffsetStatus::Failed) {
         completeTimeSync(false, tr("UTC was not sent because the watch offset was not confirmed."));
         return;
     }

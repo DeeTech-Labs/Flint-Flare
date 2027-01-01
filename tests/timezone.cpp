@@ -205,6 +205,68 @@ private slots:
         QCOMPARE(zone.watchOffset(), QString("+03:00"));
         QVERIFY(client.timeSyncError().isEmpty() && zone.error().isEmpty());
     }
+    void manualSyncDuringOffsetCheck() {
+        using enum flint::Method;
+        QSettings().setValue("connection/followComputerTimeZone", true);
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        WatchTimeZone zone(&client);
+        client.startSimulator();
+        QVERIFY(Access::step(client, hello));
+        QVERIFY(Access::step(client, info));
+        QVERIFY(Access::pending(client, settings_get) && zone.busy());
+        const auto before = requests(client);
+        client.syncTime();
+        client.syncTime();
+        QVERIFY(client.timeSyncBusy() && !Access::hasTimeSet(client));
+        QVERIFY(Access::reply(client, settings_get, flint::Error::io_error));
+        QVERIFY(!zone.busy() && !zone.error().isEmpty());
+        QVERIFY(Access::pending(client, time_set));
+        client.syncTime();
+        QCOMPARE(requests(client), before + 1);
+        QVERIFY(!client.timeSynced());
+        QVERIFY(Access::step(client, time_set));
+        QVERIFY(!Access::hasTimeSet(client));
+        QTRY_VERIFY(client.timeSynced());
+        QVERIFY(client.timeSyncError().isEmpty() && !zone.error().isEmpty());
+    }
+    void manualSyncDeadlineAndReconnect() {
+        using enum flint::Method;
+        QSettings().setValue("connection/followComputerTimeZone", true);
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        WatchTimeZone zone(&client);
+        client.startSimulator();
+        QVERIFY(Access::step(client, hello));
+        QVERIFY(Access::step(client, info));
+        client.syncTime();
+        Access::expireDeadline(client);
+        client.syncTime(); // A duplicate cannot restart the deadline.
+        QVERIFY(Access::reply(client, settings_get, flint::Error::io_error));
+        QVERIFY(!Access::hasTimeSet(client) && !client.timeSyncBusy());
+        QVERIFY(!client.timeSynced() && !client.timeSyncError().isEmpty());
+
+        zone.refresh();
+        client.syncTime();
+        QVERIFY(client.timeSyncBusy() && !Access::hasTimeSet(client));
+        client.disconnectDevice();
+        QVERIFY(!client.timeSyncBusy() && client.timeSyncError().isEmpty());
+        QVERIFY(!Access::hasTimeSet(client));
+
+        // A new automatic request cannot inherit the cancelled manual override.
+        client.setAutoSyncTime(true);
+        client.startSimulator();
+        QVERIFY(Access::step(client, hello));
+        QVERIFY(Access::step(client, info));
+        QVERIFY(client.timeSyncBusy());
+        client.syncTime(); // A duplicate cannot turn automatic sync into manual sync.
+        QVERIFY(Access::reply(client, settings_get, flint::Error::io_error));
+        QVERIFY(!Access::hasTimeSet(client) && !client.timeSyncBusy());
+        QVERIFY(!client.timeSynced() && !client.timeSyncError().isEmpty());
+        client.syncTime();
+        QVERIFY(Access::pending(client, time_set));
+        QTRY_VERIFY(client.timeSynced());
+    }
     void manualOffsetDoesNotBlockAutomaticSync() {
         using enum flint::Method;
         PlatformClient client;
