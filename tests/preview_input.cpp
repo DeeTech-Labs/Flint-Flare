@@ -169,11 +169,22 @@ static int gestures() {
     CHECK(waitFor([&] { return matchesRenderer(client, preview.image()); }));
     FlintRender::Scene scene;
     CHECK(core->scene(scene) == flint::Error::ok);
-    const auto icon = std::find_if(scene.ops, scene.ops + scene.count,
-        [](const auto &op) { return op.kind == FlintRender::CatalogIcon; });
-    CHECK(icon != scene.ops + scene.count);
-    const auto pixels = preview.image().copy(icon->x, icon->y, icon->w, icon->h);
-    CHECK(pixels.pixel(0, 0) != pixels.pixel(24, 24));
+    // Factory order varies by filesystem. The Settings gear has a transparent centre.
+    int visibleIcons = 0;
+    const auto frame = preview.image();
+    for (int i = 0; i < scene.count; ++i) {
+        const auto &icon = scene.ops[i];
+        if (icon.kind != FlintRender::CatalogIcon)
+            continue;
+        const QRect bounds(icon.x, icon.y, icon.w, icon.h);
+        CHECK(bounds.size() == QSize(48, 48) && frame.rect().contains(bounds));
+        const auto pixels = frame.copy(bounds);
+        QImage blank(pixels.size(), pixels.format());
+        blank.fill(pixels.pixel(0, 0));
+        CHECK(pixels != blank);
+        ++visibleIcons;
+    }
+    CHECK(visibleIcons == 4);
 
     // The first launcher row must be selected by its coordinates, once only.
     const auto generation = core->runtime().generation();
