@@ -25,6 +25,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - Require SDK development contract `0x20261115` and FLM3 packages with component-local budgets, permissions, capabilities and Lua sections. See [background services](docs/en/background-services.md).
 
 ### Added
+- Add an opt-in Linux BLE UI test for accelerated Mesa GLX with animations, private D-Bus and GUI thread timing diagnostics. See the [build guide](docs/en/BUILD.md#optional-gpu-check-on-linux).
 - Refresh the USB port list without disconnecting. Flare keeps the selected path if it is still present and checks it again before connecting. A missing port clears the selection.
 - Explicit background service monitoring, execution/autostart permissions and start/stop/pause/resume/revoke actions through the shared Core, with metadata-only diagnostics and a virtual low-energy simulator policy.
 - Sensor availability/state catalog, explicitly enabled diagnostic leases, bounded sampling and local simulation controls through the shared SDK Core.
@@ -51,6 +52,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+- Defer hidden Ignite Hub cards and watch details during connection and pairing. Load cards asynchronously when the user opens the catalog.
 - Reject mismatched Linux pairing codes immediately in BlueZ and request closure of the watch pairing window over trusted USB. Report missing confirmation without affecting a new session.
 - Keep the current session if the selected USB port disappears or its reported adapter details change during the connection check.
 - Keep the current page aligned when resizing the window with animations enabled so connection controls remain clickable.

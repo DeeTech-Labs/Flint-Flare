@@ -35,6 +35,7 @@ Item {
             delegate: NavigationButton {
                 required property string modelData
                 required property int index
+                objectName: "navigation-" + index
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 compact: true

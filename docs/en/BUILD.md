@@ -60,6 +60,29 @@ delivery and frame swaps. The port list contains only a pseudo-terminal.
 The pinned SDK Core processes the `hello` and `info` frames. GPU effects,
 radio behavior, USB hardware and watch interoperability require separate checks.
 
+### Optional GPU check on Linux
+
+Run this on a local X11 or XWayland display with accelerated Mesa GLX and
+a Qt offscreen plugin built with GLX support. The GPU test is off by default.
+
+```sh
+cmake -S . -B build/docs-flare -DBUILD_TESTING=ON -DFLINT_BLUEZ_GPU_TEST=ON
+cmake --build build/docs-flare --target bluez_ui_tests --parallel 1
+ctest --test-dir build/docs-flare -R '^bluez_ui_gpu$' --parallel 1 -V
+```
+
+Qt Quick renders offscreen using OpenGL. The test checks the current render
+context with `GLX_MESA_query_renderer` and fails if acceleration cannot be
+confirmed, including when Mesa selects llvmpipe. It verifies that the Overview
+shader clock advances during a delayed scan and that watch details and Hub
+cards load when visited. Bluetooth remains on a private D-Bus.
+
+For GUI timer intervals of 80 ms or more, the log records the last action,
+elapsed time, GUI thread CPU time and involuntary context switches. The
+last action gives context for investigation. A timer interval can include
+scheduling delays, rendering and work in the test process. It does not
+measure the duration of a Bluetooth call or the physical display latency.
+
 ## Offline/UI and apps
 
 With testing enabled, Qt Quick Test provides `usb_port_picker`. It checks
