@@ -1,10 +1,10 @@
-[Canonical SDK wire/formats](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/ARCHITECTURE.md) · [Generated Method/permission registry](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/REGISTRY.md).
+[SDK framing and binary formats](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/ARCHITECTURE.md) · [Method and permission registry](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/REGISTRY.md).
 
 [Русский оригинал](../ru/COMPANION-PROTOCOL.md)
 
 # Companion protocol v1
 
-The authoritative framing and service contract is documented in [FlinT Platform](../../platform/README.md) and `platform/spec/services.json`.
+Core, Flare and the simulator use the same codecs. The SDK generates the method registry from [spec/services.json](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/spec/services.json).
 
 Flare rejects peers with a different development contract revision, missing build identity or insufficient capabilities even when they report protocol 1. There is no textual command fallback.
 

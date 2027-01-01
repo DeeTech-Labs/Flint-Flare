@@ -28,10 +28,9 @@ While WatchTimeZone checks the offset, PlatformClient records the initiating act
 
 PC time synchronization has one five-second deadline covering offset confirmation, queueing, `time_set` and `time_status`. PlatformClient samples the PC clock at dispatch. BLE waits for the last fragment's write acknowledgement before accepting a new frame. Each fragment has a separate 30-second timer. Missing acknowledgement closes the session even if a command reply arrived earlier. Expiration drops queued synchronization requests. A transmitted command can still take effect, and its late reply cannot confirm a retry.
 
-The complete [shared specification](../../platform/README.md) defines installed formats, consent, transactions, trust and explicit unsupported features.
+The [SDK architecture guide](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/ARCHITECTURE.md) describes package formats, consent, transactions, trust and unsupported features.
 
-
-Demand-driven Companion uses the [shared SDK contract](../../platform/docs/en/COMPANION.md). Ignite Hub does not activate sampling. Local consent, active demand, binding and a supported source are all required. There is no permissions polling. Events do not complete pending requests or reset timeouts. CPU/RAM collection currently supports Linux only. `FLINT_PLATFORM_DIR` is an explicit development override; normal builds use pinned `platform/`.
+Demand-driven Companion uses the [shared SDK contract](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/COMPANION.md). Ignite Hub does not activate sampling. Local consent, active demand, binding and a supported source are all required. There is no permissions polling. Events do not complete pending requests or reset timeouts. CPU/RAM collection currently supports Linux only. `FLINT_PLATFORM_DIR` is an explicit development override; normal builds use pinned `platform/`.
 
 PlatformClient keeps a separate bounded slot and timeout for resumable `install_commit`; ordinary commands and Companion samples continue while the SDK validates the package. The queue holds at most 64 requests, samples coalesce, and management commands precede queued samples. BLE serializes frames and signals readiness for the next frame; callbacks from an old connection generation are ignored.
 
