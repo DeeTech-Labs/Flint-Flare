@@ -4,8 +4,10 @@
 
 namespace {
 const QBluetoothUuid serviceUuid(QStringLiteral("e7f10001-7a1e-4b5c-9d2f-46544c494e54"));
+#ifndef FLINT_BLUEZ_DBUS
 const QBluetoothUuid rxUuid(QStringLiteral("e7f10002-7a1e-4b5c-9d2f-46544c494e54"));
 const QBluetoothUuid txUuid(QStringLiteral("e7f10003-7a1e-4b5c-9d2f-46544c494e54"));
+#endif
 QString key(const QBluetoothDeviceInfo& device) {
     return device.deviceUuid().isNull() ? device.address().toString() : device.deviceUuid().toString();
 }
@@ -25,13 +27,16 @@ BleTransport::BleTransport(QObject* parent) : QObject(parent) {
     m_writeAck.setSingleShot(true);
     m_writeAck.setInterval(30000);
     connect(&m_writeAck, &QTimer::timeout, this, [this] {
+#ifdef FLINT_BLUEZ_DBUS
+        if (m_gatt) close();
+#endif
         emit error(tr("Bluetooth write acknowledgement timed out."));
     });
     m_timeout.setSingleShot(true);
     m_timeout.setInterval(30000);
     connect(&m_timeout, &QTimer::timeout, this, [this] {
 #ifdef FLINT_BLUEZ_DBUS
-        if (m_pairingAgent) {
+        if (m_pairingAgent || m_gatt) {
             const auto generation = m_generation;
             close();
             if (m_generation != generation + 1) return;
@@ -42,9 +47,10 @@ BleTransport::BleTransport(QObject* parent) : QObject(parent) {
 }
 bool BleTransport::active() const {
 #ifdef FLINT_BLUEZ_DBUS
-    if (m_pairingAgent) return true;
-#endif
+    return m_pairingAgent || m_gatt;
+#else
     return m_controller != nullptr;
+#endif
 }
 
 QString BleTransport::pairingCode() const {
@@ -136,11 +142,12 @@ void BleTransport::open(const QString& id) {
             m_bluezDiscovery.adapterPath(), device.address(), this);
         m_pairingAgent = agent;
         connect(agent, &BluezPairingAgent::confirmationChanged, this, &BleTransport::pairingCodeChanged);
-        connect(agent, &BluezPairingAgent::paired, this, [this, agent, generation, device] {
+        connect(agent, &BluezPairingAgent::paired, this,
+            [this, agent, generation, device](const std::shared_ptr<BluezBus> &bus, bool ownsLink) {
             if (generation != m_generation || agent != m_pairingAgent) return;
             m_pairingAgent = nullptr;
             agent->deleteLater();
-            connectGatt(device);
+            connectGatt(device, bus, ownsLink);
         });
         connect(agent, &BluezPairingAgent::failed, this, [this, agent, generation] {
             if (generation != m_generation || agent != m_pairingAgent) return;
@@ -158,6 +165,36 @@ void BleTransport::open(const QString& id) {
     emit error(tr("Scan again and select a FlinT Bluetooth device."));
 }
 
+#ifdef FLINT_BLUEZ_DBUS
+void BleTransport::connectGatt(const QBluetoothDeviceInfo &device,
+    const std::shared_ptr<BluezBus> &bus, bool ownsLink) {
+    const auto generation = m_generation;
+    auto *gatt = new BluezGattSession(bus, m_bluezDiscovery.owner(),
+        m_bluezDiscovery.adapterPath(), device.address(), ownsLink, this);
+    m_gatt = gatt;
+    connect(gatt, &BluezGattSession::ready, this, [this, generation] {
+        if (generation != m_generation) return;
+        m_timeout.stop();
+        m_ready = true;
+        emit readyChanged();
+    });
+    connect(gatt, &BluezGattSession::received, this, &BleTransport::received);
+    connect(gatt, &BluezGattSession::written, this, &BleTransport::acknowledgeWrite);
+    connect(gatt, &BluezGattSession::failed, this,
+        [this, generation](BluezGattSession::Failure reason) {
+            if (generation != m_generation) return;
+            close();
+            using Failure = BluezGattSession::Failure;
+            switch (reason) {
+            case Failure::Disconnected: emit error(tr("Bluetooth device disconnected.")); break;
+            case Failure::MissingService: emit error(tr("FlinT Bluetooth service is missing.")); break;
+            case Failure::Incompatible: emit error(tr("Incompatible FlinT Bluetooth characteristics.")); break;
+            case Failure::Exchange: emit error(tr("Bluetooth service exchange failed.")); break;
+            }
+        });
+    gatt->start();
+}
+#else
 void BleTransport::connectGatt(const QBluetoothDeviceInfo &device) {
     const auto generation = m_generation;
     m_controller = QLowEnergyController::createCentral(device, this);
@@ -214,6 +251,7 @@ void BleTransport::subscribe() {
     }
     m_service->writeDescriptor(descriptor, QByteArray::fromHex("0200"));
 }
+#endif
 bool BleTransport::write(const QByteArray& frame) {
     if (!canWrite() || frame.size() > 4116) return false;
     m_outgoing = frame;
@@ -227,11 +265,15 @@ void BleTransport::acknowledgeWrite() {
     else writeNext();
 }
 void BleTransport::writeNext() {
-    if (m_writeAck.isActive() || m_outgoing.isEmpty() || !m_ready || !m_service) return;
+    if (m_writeAck.isActive() || m_outgoing.isEmpty() || !m_ready) return;
     const auto chunk = m_outgoing.left(20);
     m_outgoing.remove(0, chunk.size());
     m_writeAck.start();
+#ifdef FLINT_BLUEZ_DBUS
+    m_gatt->write(chunk);
+#else
     m_service->writeCharacteristic(m_rx, chunk, QLowEnergyService::WriteWithResponse);
+#endif
 }
 void BleTransport::close() {
     ++m_generation;
@@ -245,22 +287,12 @@ void BleTransport::close() {
 #endif
     m_ready = false;
 
-    if (m_service) { m_service->disconnect(this); m_service->deleteLater(); m_service = nullptr; }
-    if (m_controller) {
-        auto* controller = m_controller;
-        m_controller = nullptr;
-        controller->disconnect(this);
-        connect(controller,&QLowEnergyController::disconnected,controller,&QObject::deleteLater);
-        controller->disconnectFromDevice();
 #ifdef FLINT_BLUEZ_DBUS
-        // Best effort during shutdown. Never wait for BlueZ to acknowledge the request.
-        m_bluezDiscovery.disconnectPeer(controller->remoteAddress());
-#endif
-        if (controller->state() == QLowEnergyController::UnconnectedState) controller->deleteLater();
-        else QTimer::singleShot(3000,controller,&QObject::deleteLater);
+    if (auto *gatt = std::exchange(m_gatt, nullptr)) {
+        gatt->disconnect(this);
+        gatt->stop();
+        gatt->deleteLater();
     }
-    m_rx = {}; m_tx = {};
-#ifdef FLINT_BLUEZ_DBUS
     if (auto *agent = std::exchange(m_pairingAgent, nullptr)) {
         const bool pending = !agent->confirmation().isEmpty();
         agent->disconnect(this);
@@ -268,5 +300,17 @@ void BleTransport::close() {
         agent->stop();
         if (pending) emit pairingCodeChanged();
     }
+#else
+    if (m_service) { m_service->disconnect(this); m_service->deleteLater(); m_service = nullptr; }
+    if (m_controller) {
+        auto* controller = m_controller;
+        m_controller = nullptr;
+        controller->disconnect(this);
+        connect(controller,&QLowEnergyController::disconnected,controller,&QObject::deleteLater);
+        controller->disconnectFromDevice();
+        if (controller->state() == QLowEnergyController::UnconnectedState) controller->deleteLater();
+        else QTimer::singleShot(3000,controller,&QObject::deleteLater);
+    }
+    m_rx = {}; m_tx = {};
 #endif
 }

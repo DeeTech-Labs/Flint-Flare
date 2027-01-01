@@ -26,6 +26,10 @@ Choose **Reject** if the code is missing or different. The prompt expires
 after at most 25 seconds. To retry, reopen pairing over USB and select BLE
 again. An existing pairing normally skips the prompt.
 
+After pairing, wait for the watch details. On Linux, Flare checks the FlinT
+service and subscribes to watch replies. If interrupted, scan again and
+reselect the watch.
+
 ## Packages and permissions
 
 Installation in Hub and Studio waits for device information. Use Refresh in Hub if the

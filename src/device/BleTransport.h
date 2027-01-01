@@ -4,6 +4,7 @@
 #include <QBluetoothAddress>
 #include "BluezDiscoverySession.h"
 #include "BluezPairingAgent.h"
+#include "BluezGattSession.h"
 #include <QLowEnergyController>
 #include <QLowEnergyService>
 #include <QTimer>
@@ -26,7 +27,7 @@ public:
     void open(const QString& id);
     void close();
     bool write(const QByteArray& frame);
-    bool canWrite() const { return m_ready && m_service && !m_writeAck.isActive() && m_outgoing.isEmpty(); }
+    bool canWrite() const { return m_ready && !m_writeAck.isActive() && m_outgoing.isEmpty(); }
 signals:
     void pairingCodeChanged();
     void devicesChanged();
@@ -37,12 +38,14 @@ signals:
     void error(const QString& message);
 private:
     void rememberDevice(const QBluetoothDeviceInfo &info);
-#ifndef FLINT_BLUEZ_DBUS
+#ifdef FLINT_BLUEZ_DBUS
+    void connectGatt(const QBluetoothDeviceInfo &device, const std::shared_ptr<BluezBus> &bus, bool ownsLink);
+#else
     void ensureDiscovery();
-#endif
     void connectGatt(const QBluetoothDeviceInfo &device);
     void discoverService();
     void subscribe();
+#endif
     void writeNext();
     uint64_t m_generation = 0;
     QByteArray m_outgoing;
@@ -50,16 +53,17 @@ private:
     void acknowledgeWrite();
     QTimer m_writeAck;
 #ifdef FLINT_BLUEZ_DBUS
+    BluezGattSession *m_gatt = nullptr;
     BluezPairingAgent *m_pairingAgent = nullptr;
     BluezDiscoverySession m_bluezDiscovery;
 #else
     QBluetoothDeviceDiscoveryAgent* m_discovery = nullptr;
-#endif
-    QList<QBluetoothDeviceInfo> m_devices;
     QLowEnergyController* m_controller = nullptr;
     QLowEnergyService* m_service = nullptr;
     QLowEnergyCharacteristic m_rx;
     QLowEnergyCharacteristic m_tx;
+#endif
+    QList<QBluetoothDeviceInfo> m_devices;
     QTimer m_timeout;
     bool m_ready = false;
 };
