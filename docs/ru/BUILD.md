@@ -39,14 +39,14 @@ Flare и прошивку вместе, чтобы обе сборки испо�
 Generated registries/factory/examples находятся в build/.../platform/generated, source
 snapshots не используются вместо генерации. Старые root manifest fields не поддерживаются.
 
-## Проверка поиска, сопряжения и GATT в Linux
+## Проверка Bluetooth и интерфейса Flare в Linux
 
-При `BUILD_TESTING=ON` нужен `dbus-daemon`. Для отдельной проверки без часов
+При `BUILD_TESTING=ON` нужны `dbus-daemon`, Qt Test и доступ к `/dev/ptmx` для псевдотерминала. Для отдельной проверки без часов
 и адаптера запустите из корня проекта
 
 ```sh
-cmake --build build/docs-flare --target bluez_discovery_tests --parallel 1
-ctest --test-dir build/docs-flare -R '^bluez_(discovery|pairing|gatt)$' --output-on-failure
+cmake --build build/docs-flare --target bluez_discovery_tests bluez_ui_tests --parallel 1
+ctest --test-dir build/docs-flare -R '^bluez_(discovery|pairing|gatt|ui)$' --parallel 1 --output-on-failure
 ```
 
 Каждый тест запускает собственную шину D-Bus. Тестовый сервис задерживает ответы,
@@ -56,7 +56,13 @@ ctest --test-dir build/docs-flare -R '^bluez_(discovery|pairing|gatt)$' --output
 отказ и обработку запоздалых ответов.
 Тест GATT проверяет задержки при подключении и поиске сервисов, подписку
 на индикации, запись с подтверждением, отмену и быстрое переподключение.
-Физический радиоканал и совместимость с часами требуют отдельной проверки.
+
+`bluez_ui` загружает основное окно Flare в Qt Quick с программной отрисовкой.
+Qt Test нажимает кнопки мышью. Пока сервис BlueZ задерживает ответы, тест проверяет
+таймер интерфейса и вывод кадров. Псевдотерминал заменяет USB, а запросы
+`hello` и `info` проходят через Core закреплённого SDK. Перечисление
+физических портов отключено, настройки изолированы. Радиоканал, реальный USB
+и совместимость с часами требуют отдельной проверки.
 
 ## Offline и UI-проверки
 

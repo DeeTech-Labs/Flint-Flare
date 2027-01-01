@@ -40,11 +40,14 @@ AppCard {
             }
             AppButton {
                 iconName: "bluetooth"
-                text: qsTr("Scan Bluetooth")
-                onClicked: card.session.scanBle()
+                objectName: "scanBleButton"
+                text: card.session.bleScanning ? qsTr("Cancel scan") : qsTr("Scan Bluetooth")
+                available: !card.session.bleActive && !card.session.connecting
+                onClicked: card.session.bleScanning ? card.session.cancelBleScan() : card.session.scanBle()
             }
             AppComboBox {
                 id: ble
+                objectName: "bleSelector"
                 width: 260
                 model: card.session.bleDevices
                 textRole: "label"
@@ -52,8 +55,9 @@ AppCard {
             }
             AppButton {
                 iconName: "bluetooth"
+                objectName: "connectBleButton"
                 text: "BLE"
-                available: ble.count > 0
+                available: ble.currentIndex >= 0 && !card.session.bleActive && !card.session.connecting
                 onClicked: card.session.connectBle(ble.currentValue)
             }
         }
@@ -65,8 +69,9 @@ AppCard {
             }
             AppButton {
                 iconName: "close"
-                text: qsTr("Disconnect")
-                available: card.session.connected
+                objectName: "disconnectButton"
+                text: card.session.connecting ? qsTr("Cancel connection") : qsTr("Disconnect")
+                available: card.session.connected || card.session.connecting
                 onClicked: card.session.disconnectDevice()
             }
         }
@@ -88,6 +93,7 @@ AppCard {
             Layout.preferredHeight: childrenRect.height
             spacing: 10
             AppButton {
+                objectName: "openPairingButton"
                 text: qsTr("Open pairing for 60 seconds")
                 available: card.session.localTrustChannel
                 onClicked: card.session.pairing("open")

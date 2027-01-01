@@ -24,6 +24,7 @@ public:
     QString pairingCode() const;
     void confirmPairing(bool accepted);
     void scan();
+    void cancelScan();
     void open(const QString& id);
     void close();
     bool write(const QByteArray& frame);

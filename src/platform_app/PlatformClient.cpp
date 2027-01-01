@@ -42,7 +42,7 @@ PlatformClient::PlatformClient(QObject *parent) : QObject(parent) {
     });
     pairingPoll_.setInterval(1000);
     connect(&pairingPoll_, &QTimer::timeout, this, [this] {
-        if (serial_.isOpen())
+        if (localTrustChannel() && !pending_ && !pairingConfirming_)
             pairing("status");
     });
     installTimeout_.setSingleShot(true);
@@ -93,7 +93,15 @@ void PlatformClient::ensureBle() {
         return;
     ble_ = std::make_unique<BleTransport>();
     connect(ble_.get(), &BleTransport::devicesChanged, this, &PlatformClient::changed);
-    connect(ble_.get(), &BleTransport::pairingCodeChanged, this, &PlatformClient::changed);
+    connect(ble_.get(), &BleTransport::pairingCodeChanged, this, [this] {
+        pairingPoll_.stop();
+        pairingConfirming_ = false;
+        watchPairingCode_.clear();
+        // A code from before the USB-to-BLE handoff cannot approve this challenge.
+        if (!pairingCode().isEmpty() && localTrustChannel())
+            pairing("status");
+        emit changed();
+    });
     connect(ble_.get(), &BleTransport::received, this,
         [this](const QByteArray &bytes) { receive(bytes); });
     connect(ble_.get(), &BleTransport::scanError, this, &PlatformClient::failure);
@@ -219,6 +227,10 @@ void PlatformClient::scanBle() {
     ble_->scan();
     emit changed();
 }
+void PlatformClient::cancelBleScan() {
+    if (ble_)
+        ble_->cancelScan();
+}
 void PlatformClient::connectBle(const QString &address) {
     if (closing_) {
         afterClose_ = [this, address] { connectBle(address); };
@@ -255,12 +267,31 @@ void PlatformClient::openBle(const QString &address) {
     ble_->open(address);
     if (generation != generation_) // Opening can fail synchronously.
         return;
-    status_ = "Подключение BLE…";
+    status_ = tr("Connecting via Bluetooth…");
     emit changed();
 }
 void PlatformClient::confirmPairing(bool accepted) {
-    if (ble_)
-        ble_->confirmPairing(accepted);
+    if (!ble_ || pairingCode().isEmpty())
+        return;
+    if (!accepted) {
+        ble_->confirmPairing(false);
+        return;
+    }
+    if (!canConfirmPairing())
+        return;
+    const auto code = pairingCode();
+    pairingConfirming_ = true;
+    pairingPoll_.stop();
+    flint::Writer writer;
+    writer.text(("confirm=" + code).toStdString());
+    // request() binds the callback to this session generation. A late USB reply
+    // must never approve a different BlueZ challenge, even if its digits match.
+    request(flint::Method::pairing, writer.data, [this, code](auto error, auto) {
+        if (!pairingConfirming_ || code != pairingCode())
+            return;
+        ble_->confirmPairing(error == flint::Error::ok && localTrustChannel());
+    });
+    emit changed();
 }
 void PlatformClient::pairing(const QString &action) {
     if (!serial_.isOpen()) {
@@ -269,17 +300,22 @@ void PlatformClient::pairing(const QString &action) {
     }
     flint::Writer writer;
     writer.text(action.toStdString());
-    request(flint::Method::pairing, writer.data, [this, action](auto error, auto data) {
+    const auto challenge = pairingCode();
+    request(flint::Method::pairing, writer.data, [this, action, challenge](auto error, auto data) {
+        if (pairingConfirming_ || challenge != pairingCode())
+            return;
         if (error != flint::Error::ok) {
             pairingPoll_.stop();
+            watchPairingCode_.clear();
+            emit changed();
             emit failure(platformError(error));
             return;
         }
         const auto state =
             QString::fromUtf8(reinterpret_cast<const char *>(data.data()), data.size());
-        const auto code = QRegularExpression("code=(\\d+)").match(state);
+        const auto code = QRegularExpression(R"((?:^|[\s,;])code=([0-9]{1,6})(?=$|[\s,;]))").match(state);
         watchPairingCode_ = code.hasMatch() ? code.captured(1).rightJustified(6, '0') : QString();
-        if (state.startsWith("open=1")) {
+        if (state.startsWith("open=1") || !challenge.isEmpty()) {
             pairingPoll_.start();
         } else {
             pairingPoll_.stop();

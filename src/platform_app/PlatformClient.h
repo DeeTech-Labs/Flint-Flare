@@ -32,6 +32,10 @@ class PlatformClient : public QObject {
     Q_PROPERTY(bool packageBudgetKnown READ packageBudgetKnown NOTIFY changed)
     Q_PROPERTY(QVariantMap info READ info NOTIFY changed)
     Q_PROPERTY(QVariantList ports READ ports NOTIFY changed)
+    Q_PROPERTY(bool bleScanning READ bleScanning NOTIFY changed)
+    Q_PROPERTY(bool bleActive READ bleActive NOTIFY changed)
+    Q_PROPERTY(bool canConfirmPairing READ canConfirmPairing NOTIFY changed)
+    Q_PROPERTY(bool pairingConfirming READ pairingConfirming NOTIFY changed)
     Q_PROPERTY(QVariantList bleDevices READ bleDevices NOTIFY changed)
     Q_PROPERTY(QString pairingCode READ pairingCode NOTIFY changed)
     Q_PROPERTY(QString watchPairingCode READ watchPairingCode NOTIFY changed)
@@ -89,6 +93,13 @@ public:
     }
     std::optional<flint::MemoryBudget> packageBudget() const;
     QVariantList ports() const;
+    bool bleScanning() const { return ble_ && ble_->scanning(); }
+    bool bleActive() const { return ble_ && ble_->active(); }
+    bool pairingConfirming() const { return pairingConfirming_; }
+    bool canConfirmPairing() const {
+        return !pairingConfirming_ && localTrustChannel() && !watchPairingCode_.isEmpty() &&
+            watchPairingCode_ == pairingCode();
+    }
     QVariantList bleDevices() const;
     QString pairingCode() const;
     QString watchPairingCode() const {
@@ -123,6 +134,7 @@ public:
     Q_INVOKABLE bool advanceSimulation(int milliseconds);
     Q_INVOKABLE void connectUsb(const QString &port);
     Q_INVOKABLE void scanBle();
+    Q_INVOKABLE void cancelBleScan();
     Q_INVOKABLE void connectBle(const QString &address);
     Q_INVOKABLE void confirmPairing(bool accepted);
     Q_INVOKABLE void disconnectDevice();
@@ -179,6 +191,7 @@ private:
     uint32_t closeId_{};
     uint64_t closeConfirmed_{}, closeTimeouts_{};
     QString watchPairingCode_;
+    bool pairingConfirming_{};
     flint::FrameParser parser_;
     flint::FrameParser usbParser_;
     std::deque<Pending> queue_;

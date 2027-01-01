@@ -21,10 +21,17 @@ On Linux, a scan runs for 12 seconds once started. Select the watch and click
 enabled on the computer. The system discovery indicator may stay active while
 other applications are scanning.
 
-For a new Linux pairing, check all six digits against the trusted USB code.
-Choose **Reject** if the code is missing or different. The prompt expires
-after at most 25 seconds. To retry, reopen pairing over USB and select BLE
-again. An existing pairing normally skips the prompt.
+**Cancel scan** stops the search and keeps an existing USB session open.
+**Cancel connection** ends a pending connection attempt. You can then
+choose BLE again.
+
+For a new Linux pairing, keep USB connected. Compare all six digits in the
+popup with the USB code. **Codes match** becomes available only when both
+codes agree. Selecting it sends confirmation to the watch over USB. Flare
+waits for the watch to acknowledge before accepting the BlueZ request.
+Choose **Reject** if a code is missing or different. The prompt expires after
+at most 25 seconds. To retry, reopen pairing over USB and select BLE again.
+An existing pairing normally skips the prompt.
 
 After pairing, wait for the watch details. On Linux, Flare checks the FlinT
 service and subscribes to watch replies. If interrupted, scan again and

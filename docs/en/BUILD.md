@@ -30,14 +30,14 @@ during the Companion handshake. Update Flare and the firmware together so both u
 
 Generated registries/factory/examples live under build/.../platform/generated, not source snapshots.
 
-## Linux Bluetooth discovery, pairing and GATT tests
+## Linux Bluetooth and Flare UI tests
 
-With `BUILD_TESTING=ON`, install `dbus-daemon`. To run the focused tests
+With `BUILD_TESTING=ON`, install `dbus-daemon` and Qt Test. The UI test uses `/dev/ptmx` for a pseudo-terminal. To run the focused tests
 without a watch or Bluetooth adapter, use the project root.
 
 ```sh
-cmake --build build/docs-flare --target bluez_discovery_tests --parallel 1
-ctest --test-dir build/docs-flare -R '^bluez_(discovery|pairing|gatt)$' --output-on-failure
+cmake --build build/docs-flare --target bluez_discovery_tests bluez_ui_tests --parallel 1
+ctest --test-dir build/docs-flare -R '^bluez_(discovery|pairing|gatt|ui)$' --parallel 1 --output-on-failure
 ```
 
 Each test launches a private D-Bus daemon. A test service delays, rejects
@@ -46,7 +46,13 @@ rescans, disconnect and session cleanup. The pairing test checks numeric
 comparison, sender and device validation, rejection and late replies.
 The GATT test exercises delayed connection and service discovery, indication
 subscription, acknowledged writes, cancellation and rapid reconnection.
-Physical radio behavior and interoperability with a watch require separate checks.
+
+`bluez_ui` loads the Flare main window with Qt Quick software rendering.
+Qt Test clicks the controls while the BlueZ service delays replies. The test
+checks GUI timer delivery and frame swaps. A pseudo-terminal replaces USB,
+and the pinned SDK Core processes the `hello` and `info` frames. Preferences
+are isolated and physical port enumeration is disabled. Radio behavior, USB
+hardware and interoperability with a watch require separate checks.
 
 ## Offline/UI and apps
 

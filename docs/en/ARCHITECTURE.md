@@ -60,6 +60,12 @@ that BlueZ owner for the selected device. The user must compare the code
 over trusted USB and explicitly accept it within 25 seconds. Flare checks
 `Paired` again after a successful reply before starting GATT.
 
+When a challenge arrives, Flare clears the previous USB code and requests
+fresh pairing status. Matching codes enable explicit confirmation in the
+modal dialog. Only a successful USB confirmation reply from this session
+can approve the BlueZ challenge. Cancellation and reconnect invalidate
+pending callbacks.
+
 Cancelling rejects a pending challenge and closes the private client.
 Late replies cannot open a new connection. Flare does not remove an existing
 bond or set `Trusted`. The overall connection deadline remains 30 seconds.

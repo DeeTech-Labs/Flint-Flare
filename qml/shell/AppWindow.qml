@@ -268,19 +268,28 @@ ApplicationWindow {
                 font.pixelSize: 22
             }
             Label {
+                objectName: "hostPairingCode"
                 text: client.pairingCode
                 font.pixelSize: 36
             }
             Caption {
-                text: qsTr("Confirm the same code over the local USB connection.")
+                objectName: "usbPairingCode"
+                text: !client.localTrustChannel ? qsTr("Reject and connect over USB to verify the code.")
+                      : client.pairingConfirming ? qsTr("Waiting for the watch to confirm…")
+                      : !client.watchPairingCode ? qsTr("Waiting for the USB code…")
+                      : client.canConfirmPairing ? qsTr("USB code %1").arg(client.watchPairingCode)
+                      : qsTr("The USB code differs. Reject this request.")
                 Layout.fillWidth: true
             }
             AppButton {
+                objectName: "acceptPairingButton"
+                available: client.canConfirmPairing
                 text: qsTr("Codes match")
                 primary: true
                 onClicked: client.confirmPairing(true)
             }
             AppButton {
+                objectName: "rejectPairingButton"
                 text: qsTr("Reject")
                 onClicked: client.confirmPairing(false)
             }
