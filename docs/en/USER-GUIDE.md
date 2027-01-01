@@ -21,6 +21,11 @@ On Linux, a scan runs for 12 seconds once started. Select the watch and click
 enabled on the computer. The system discovery indicator may stay active while
 other applications are scanning.
 
+For a new Linux pairing, check all six digits against the trusted USB code.
+Choose **Reject** if the code is missing or different. The prompt expires
+after at most 25 seconds. To retry, reopen pairing over USB and select BLE
+again. An existing pairing normally skips the prompt.
+
 ## Packages and permissions
 
 Installation in Hub and Studio waits for device information. Use Refresh in Hub if the

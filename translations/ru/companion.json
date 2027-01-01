@@ -134,7 +134,7 @@
             "Bluetooth write acknowledgement timed out.": "Устройство не подтвердило запись по Bluetooth вовремя.",
             "Bluetooth connection timed out.": "Время подключения Bluetooth истекло.",
             "Bluetooth device disconnected.": "Устройство Bluetooth отключено.",
-            "Bluetooth pairing failed. Accept the system pairing request and try again.": "Не удалось выполнить сопряжение Bluetooth. Подтвердите системный запрос и повторите попытку.",
+            "Bluetooth pairing failed. Try again and verify the codes over USB.": "Не удалось выполнить сопряжение Bluetooth. Повторите попытку и сверьте коды через USB.",
             "Scan again and select a FlinT Bluetooth device.": "Повторите поиск и выберите устройство FlinT Bluetooth.",
             "FlinT Bluetooth service is missing.": "Сервис FlinT Bluetooth не найден.",
             "Bluetooth service exchange failed.": "Ошибка обмена через Bluetooth.",

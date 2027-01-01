@@ -39,20 +39,22 @@ Flare и прошивку вместе, чтобы обе сборки испо�
 Generated registries/factory/examples находятся в build/.../platform/generated, source
 snapshots не используются вместо генерации. Старые root manifest fields не поддерживаются.
 
-## Проверка поиска Bluetooth в Linux
+## Проверка поиска и сопряжения Bluetooth в Linux
 
 При `BUILD_TESTING=ON` нужен `dbus-daemon`. Для отдельной проверки без часов
 и адаптера запустите из корня проекта
 
 ```sh
 cmake --build build/docs-flare --target bluez_discovery_tests --parallel 1
-ctest --test-dir build/docs-flare -R '^bluez_discovery$' --output-on-failure
+ctest --test-dir build/docs-flare -R '^bluez_(discovery|pairing)$' --output-on-failure
 ```
 
-Тест запускает собственную шину D-Bus. Тестовый сервис задерживает ответы,
+Каждый тест запускает собственную шину D-Bus. Тестовый сервис задерживает ответы,
 возвращает ошибки и меняет порядок завершения запросов. Он проверяет выбор
 устройства, отмену, быстрый повторный поиск, отключение и освобождение
-сеанса. Физический радиоканал, сопряжение с часами и обмен GATT требуют
+сеанса. Тест сопряжения проверяет подтверждение кода, отправителя и устройство,
+отказ и обработку запоздалых ответов.
+Физический радиоканал, сопряжение с часами и обмен GATT требуют
 отдельной проверки.
 
 ## Offline и UI-проверки

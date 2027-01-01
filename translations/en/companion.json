@@ -134,7 +134,7 @@
             "Bluetooth write acknowledgement timed out.": "Bluetooth write acknowledgement timed out.",
             "Bluetooth connection timed out.": "Bluetooth connection timed out.",
             "Bluetooth device disconnected.": "Bluetooth device disconnected.",
-            "Bluetooth pairing failed. Accept the system pairing request and try again.": "Bluetooth pairing failed. Accept the system pairing request and try again.",
+            "Bluetooth pairing failed. Try again and verify the codes over USB.": "Bluetooth pairing failed. Try again and verify the codes over USB.",
             "Scan again and select a FlinT Bluetooth device.": "Scan again and select a FlinT Bluetooth device.",
             "FlinT Bluetooth service is missing.": "FlinT Bluetooth service is missing.",
             "Bluetooth service exchange failed.": "Bluetooth service exchange failed.",

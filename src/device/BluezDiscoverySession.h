@@ -17,6 +17,12 @@ public:
     bool scanning() const {
         return m_scan != nullptr;
     }
+    QString owner() const {
+        return m_owner;
+    }
+    QString adapterPath() const {
+        return m_adapterPath;
+    }
     void disconnectPeer(const QBluetoothAddress &address);
 
 signals:

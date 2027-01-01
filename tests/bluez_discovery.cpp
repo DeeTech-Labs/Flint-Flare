@@ -1,6 +1,7 @@
 #include "device/BleTransport.h"
 #include <QCoreApplication>
 #include <QDBusMetaType>
+#include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
 #include <QDBusVirtualObject>
 #include <QElapsedTimer>
@@ -293,10 +294,246 @@ void ownershipAndDeadline(Bluez &bluez) {
     heartbeat();
     CHECK(bluez.pending.isEmpty());
 }
+
+const QBluetoothAddress address("01:23:45:67:89:AB");
+const QVariant peerPath = QVariant::fromValue(QDBusObjectPath(peer));
+
+void deviceState(Bluez &bluez, bool paired, QVariantMap overrides = {}) {
+    const auto query = bluez.take("GetAll");
+    CHECK(query.interface() == "org.freedesktop.DBus.Properties" && query.path() == peer);
+    CHECK(query.arguments() == QVariantList{device});
+    auto properties = bluez.properties;
+    properties["Paired"] = paired;
+    properties.insert(overrides);
+    CHECK(bluez.bus.send(query.createReply(QVariant::fromValue(properties))));
+}
+
+QDBusMessage registration(Bluez &bluez) {
+    deviceState(bluez, false);
+    const auto call = bluez.take("RegisterAgent");
+    CHECK(call.interface() == "org.bluez.AgentManager1" && call.path() == "/org/bluez");
+    CHECK(call.arguments().size() == 2 && call.arguments().last() == "DisplayYesNo");
+    CHECK(!call.arguments().first().value<QDBusObjectPath>().path().isEmpty());
+    return call;
+}
+
+QDBusMessage pair(Bluez &bluez, const QDBusMessage &agent) {
+    bluez.reply(agent);
+    const auto call = bluez.take("Pair");
+    CHECK(call.service() == agent.service() && call.path() == peer && call.interface() == device);
+    return call;
+}
+
+void unregistered(Bluez &bluez, const QDBusMessage &agent) {
+    const auto call = bluez.take("UnregisterAgent");
+    CHECK(
+        call.service() == agent.service() && call.arguments().first() == agent.arguments().first());
+    bluez.reply(call);
+}
+
+QDBusPendingReply<> ask(const QDBusConnection &sender, const QDBusMessage &agent,
+    const QString &method, const QVariantList &args = {}) {
+    auto message = QDBusMessage::createMethodCall(agent.service(),
+        agent.arguments().first().value<QDBusObjectPath>().path(), "org.bluez.Agent1", method);
+    message.setArguments(args);
+    return sender.asyncCall(message, 5000);
+}
+
+void checkAnswer(QDBusPendingReply<> result, bool success) {
+    until([&] { return result.isFinished(); });
+    if (success)
+        CHECK(!result.isError());
+    else
+        CHECK(result.error().name() == "org.bluez.Error.Rejected");
+}
+
+void numericComparison(Bluez &bluez) {
+    BluezPairingAgent session(bluez.bus.baseService(), adapter, address);
+    int done = 0, errors = 0;
+    QObject::connect(&session, &BluezPairingAgent::paired, &session, [&] { ++done; });
+    QObject::connect(&session, &BluezPairingAgent::failed, &session, [&] { ++errors; });
+    session.start();
+    const auto agent = registration(bluez);
+    heartbeat();
+    CHECK(bluez.pending.isEmpty());
+    const auto request = pair(bluez, agent);
+    const auto other =
+        QVariant::fromValue(QDBusObjectPath("/org/bluez/hci2/dev_01_23_45_67_89_AB"));
+    const auto foreign = QDBusConnection::systemBus();
+    CHECK(foreign.baseService() != bluez.bus.baseService());
+    checkAnswer(ask(foreign, agent, "RequestConfirmation", {peerPath, 123456u}), false);
+    checkAnswer(ask(foreign, agent, "Cancel"), false);
+    checkAnswer(ask(foreign, agent, "Release"), false);
+    checkAnswer(ask(bluez.bus, agent, "RequestConfirmation", {other, 123456u}), false);
+    checkAnswer(ask(bluez.bus, agent, "RequestConfirmation", {peerPath, 1000000u}), false);
+    checkAnswer(ask(bluez.bus, agent, "RequestAuthorization", {peerPath}), false);
+    checkAnswer(ask(bluez.bus, agent, "AuthorizeService", {peerPath, uuid}), false);
+    CHECK(session.confirmation().isEmpty());
+    const auto challenge = ask(bluez.bus, agent, "RequestConfirmation", {peerPath, 42u});
+    until([&] { return session.confirmation() == "000042"; });
+    checkAnswer(ask(bluez.bus, agent, "RequestConfirmation", {peerPath, 0u}), false);
+    heartbeat();
+    CHECK(session.confirmation() == "000042" && !challenge.isFinished() && !done && !errors);
+    session.confirm(true);
+    checkAnswer(challenge, true);
+    CHECK(session.confirmation().isEmpty());
+    checkAnswer(ask(bluez.bus, agent, "AuthorizeService", {peerPath, uuid}), true);
+    checkAnswer(ask(bluez.bus, agent, "AuthorizeService", {other, uuid}), false);
+    checkAnswer(ask(bluez.bus, agent, "AuthorizeService", {peerPath, "unrelated"}), false);
+    bluez.reply(request);
+    deviceState(bluez, true);
+    unregistered(bluez, agent);
+    CHECK(done == 1 && errors == 0 && bluez.pending.isEmpty());
+}
+
+void pairingCancellation(Bluez &bluez) {
+    BleTransport transport;
+    int errors = 0;
+    QObject::connect(&transport, &BleTransport::error, &transport, [&] { ++errors; });
+    transport.scan();
+    const auto scan = bluez.start();
+    bluez.reply(scan);
+    until([&] { return transport.devices().size() == 1; });
+    transport.open(address.toString());
+    CHECK(transport.active() && !transport.scanning());
+    bluez.reply(bluez.stop(scan));
+    const auto first = registration(bluez);
+    bool dropped = false;
+    QDBusServiceWatcher watcher(
+        first.service(), bluez.bus, QDBusServiceWatcher::WatchForUnregistration);
+    QObject::connect(
+        &watcher, &QDBusServiceWatcher::serviceUnregistered, &watcher, [&] { dropped = true; });
+    transport.close();
+    CHECK(!transport.active());
+    transport.open(address.toString());
+    const auto second = registration(bluez);
+    until([&] { return dropped; });
+    CHECK(first.service() != second.service());
+    bluez.reply(first);
+    heartbeat();
+    CHECK(bluez.pending.isEmpty() && !errors && transport.active());
+    const auto oldPair = pair(bluez, second);
+    auto challenge = ask(bluez.bus, second, "RequestConfirmation", {peerPath, 111111u});
+    until([&] { return transport.pairingCode() == "111111"; });
+    transport.close();
+    transport.confirmPairing(true);
+    CHECK(!transport.active() && transport.pairingCode().isEmpty());
+    checkAnswer(challenge, false);
+    unregistered(bluez, second);
+
+    transport.open(address.toString());
+    const auto third = registration(bluez);
+    const auto fresh = pair(bluez, third);
+    challenge = ask(bluez.bus, third, "RequestConfirmation", {peerPath, 222222u});
+    until([&] { return transport.pairingCode() == "222222"; });
+    bluez.reply(oldPair);
+    heartbeat();
+    CHECK(transport.pairingCode() == "222222" && transport.active() && errors == 0);
+    transport.confirmPairing(false);
+    CHECK(transport.pairingCode().isEmpty() && !transport.active() && errors == 1);
+    checkAnswer(challenge, false);
+    unregistered(bluez, third);
+    bluez.reply(fresh);
+    heartbeat();
+    CHECK(!transport.active() && errors == 1 && bluez.pending.isEmpty());
+}
+
+void pairingOutcomes(Bluez &bluez) {
+    int done = 0, errors = 0;
+    auto start = [&](BluezPairingAgent &session) {
+        QObject::connect(&session, &BluezPairingAgent::failed, &session, [&] { ++errors; });
+        QObject::connect(&session, &BluezPairingAgent::paired, &session, [&] { ++done; });
+        session.start();
+    };
+    const auto owner = bluez.bus.baseService();
+    BluezPairingAgent existing(owner, adapter, address);
+    start(existing);
+    deviceState(bluez, true);
+    until([&] { return done == 1; });
+    CHECK(bluez.pending.isEmpty());
+
+    BluezPairingAgent invalid(owner, adapter, address);
+    start(invalid);
+    deviceState(bluez, true, {{"Address", "00:11:22:33:44:55"}});
+    until([&] { return errors == 1; });
+    BluezPairingAgent denied(owner, adapter, address);
+    start(denied);
+    bluez.reject(registration(bluez));
+    until([&] { return errors == 2; });
+    BluezPairingAgent noCode(owner, adapter, address);
+    start(noCode);
+    auto agent = registration(bluez);
+    bluez.reply(pair(bluez, agent));
+    unregistered(bluez, agent);
+    CHECK(errors == 3 && done == 1);
+
+    BluezPairingAgent cancelled(owner, adapter, address);
+    start(cancelled);
+    agent = registration(bluez);
+    const auto old = pair(bluez, agent);
+    auto challenge = ask(bluez.bus, agent, "RequestConfirmation", {peerPath, 1u});
+    until([&] { return cancelled.confirmation() == "000001"; });
+    checkAnswer(ask(bluez.bus, agent, "Cancel"), true);
+    checkAnswer(challenge, false);
+    unregistered(bluez, agent);
+    bluez.reply(old);
+    CHECK(errors == 4 && cancelled.confirmation().isEmpty());
+
+    BluezPairingAgent notPaired(owner, adapter, address);
+    start(notPaired);
+    agent = registration(bluez);
+    const auto call = pair(bluez, agent);
+    challenge = ask(bluez.bus, agent, "RequestConfirmation", {peerPath, 0u});
+    until([&] { return notPaired.confirmation() == "000000"; });
+    notPaired.confirm(true);
+    checkAnswer(challenge, true);
+    bluez.reply(call);
+    deviceState(bluez, false);
+    unregistered(bluez, agent);
+    CHECK(errors == 5 && done == 1);
+
+    BluezPairingAgent timedOut(owner, adapter, address);
+    start(timedOut);
+    const auto delayed = registration(bluez);
+    until([&] { return errors == 6; }, 6000);
+    bluez.reply(delayed);
+    heartbeat();
+    CHECK(bluez.pending.isEmpty() && done == 1 && errors == 6);
+
+    BluezPairingAgent verifying(owner, adapter, address);
+    start(verifying);
+    agent = registration(bluez);
+    const auto pairing = pair(bluez, agent);
+    challenge = ask(bluez.bus, agent, "RequestConfirmation", {peerPath, 654321u});
+    until([&] { return verifying.confirmation() == "654321"; });
+    verifying.confirm(true);
+    checkAnswer(challenge, true);
+    bluez.reply(pairing);
+    const auto verification = bluez.take("GetAll");
+    verifying.stop();
+    unregistered(bluez, agent);
+    auto properties = bluez.properties;
+    properties["Paired"] = true;
+    CHECK(bluez.bus.send(verification.createReply(QVariant::fromValue(properties))));
+    heartbeat();
+    CHECK(done == 1 && errors == 6);
+
+    BluezPairingAgent ownerLost(owner, adapter, address);
+    start(ownerLost);
+    agent = registration(bluez);
+    const auto stale = pair(bluez, agent);
+    CHECK(bluez.bus.unregisterService("org.bluez"));
+    unregistered(bluez, agent);
+    CHECK(bluez.bus.registerService("org.bluez"));
+    bluez.reply(stale);
+    heartbeat();
+    CHECK(bluez.pending.isEmpty() && done == 1 && errors == 7);
+}
 } // namespace
 
 int main(int argc, char **argv) {
-    if (argc != 2)
+    const bool pairing = argc == 3 && QByteArray(argv[2]) == "pairing";
+    if (!pairing && argc != 2)
         return 2;
     const auto address =
         "unix:abstract=flare-test-" + QUuid::createUuid().toByteArray(QUuid::WithoutBraces);
@@ -314,10 +551,16 @@ int main(int argc, char **argv) {
     int result = 0;
     try {
         Bluez bluez;
-        cancellation(bluez);
-        errorsAndLifetime(bluez);
-        devicesAndDisconnect(bluez);
-        ownershipAndDeadline(bluez);
+        if (pairing) {
+            numericComparison(bluez);
+            pairingCancellation(bluez);
+            pairingOutcomes(bluez);
+        } else {
+            cancellation(bluez);
+            errorsAndLifetime(bluez);
+            devicesAndDisconnect(bluez);
+            ownershipAndDeadline(bluez);
+        }
     } catch (const std::exception &error) {
         qCritical() << error.what();
         result = 1;

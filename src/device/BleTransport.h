@@ -1,7 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <QBluetoothDeviceDiscoveryAgent>
-#include <QBluetoothLocalDevice>
+#include <QBluetoothAddress>
 #include "BluezDiscoverySession.h"
 #include "BluezPairingAgent.h"
 #include <QLowEnergyController>
@@ -18,10 +18,10 @@ public:
     static bool isCandidate(const QBluetoothDeviceInfo& info);
     QVariantList devices() const;
     bool scanning() const;
-    bool active() const { return m_controller != nullptr; }
+    bool active() const;
     bool ready() const { return m_ready; }
-    QString pairingCode() const { return m_pairingAgent.confirmation(); }
-    void confirmPairing(bool accepted) { m_pairingAgent.confirm(accepted); }
+    QString pairingCode() const;
+    void confirmPairing(bool accepted);
     void scan();
     void open(const QString& id);
     void close();
@@ -40,6 +40,7 @@ private:
 #ifndef FLINT_BLUEZ_DBUS
     void ensureDiscovery();
 #endif
+    void connectGatt(const QBluetoothDeviceInfo &device);
     void discoverService();
     void subscribe();
     void writeNext();
@@ -48,14 +49,13 @@ private:
     friend struct BleTransportTestAccess;
     void acknowledgeWrite();
     QTimer m_writeAck;
-    BluezPairingAgent m_pairingAgent;
 #ifdef FLINT_BLUEZ_DBUS
+    BluezPairingAgent *m_pairingAgent = nullptr;
     BluezDiscoverySession m_bluezDiscovery;
 #else
     QBluetoothDeviceDiscoveryAgent* m_discovery = nullptr;
 #endif
     QList<QBluetoothDeviceInfo> m_devices;
-    QBluetoothLocalDevice* m_pairer = nullptr;
     QLowEnergyController* m_controller = nullptr;
     QLowEnergyService* m_service = nullptr;
     QLowEnergyCharacteristic m_rx;
