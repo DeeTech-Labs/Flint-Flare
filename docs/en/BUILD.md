@@ -62,12 +62,37 @@ delivery and frame swaps. The port list contains only a pseudo-terminal.
 The pinned SDK Core processes the `hello` and `info` frames. GPU effects,
 radio behavior, USB hardware and watch interoperability require separate checks.
 
+### Optional GPU check on Linux
+
+Run this on a local X11 or XWayland display with accelerated Mesa GLX and
+a Qt offscreen plugin built with GLX support. The GPU test is off by default.
+
+```sh
+cmake -S . -B build/docs-flare -DBUILD_TESTING=ON -DFLINT_BLUEZ_GPU_TEST=ON
+cmake --build build/docs-flare --target bluez_ui_tests --parallel 1
+ctest --test-dir build/docs-flare -R '^bluez_ui_gpu$' --parallel 1 -V
+```
+
+Qt Quick renders offscreen using OpenGL. The test checks the current render
+context with `GLX_MESA_query_renderer` and fails if acceleration cannot be
+confirmed, including when Mesa selects llvmpipe. It verifies that the Overview
+shader clock advances during a delayed scan and that watch details and Hub
+cards load when visited. Bluetooth remains on a private D-Bus.
+
+For GUI timer intervals of 80 ms or more, the log records the last action,
+elapsed time, GUI thread CPU time and involuntary context switches. The
+last action gives context for investigation. A timer interval can include
+scheduling delays, rendering and work in the test process. It does not
+measure the duration of a Bluetooth call or the physical display latency.
+
 ## Offline/UI and apps
 
 With testing enabled, Qt Quick Test provides `usb_port_picker`. It checks
 refresh, selection, port removal and replacement without device access.
 Build the `usb_port_tests` target and run `ctest -R '^usb_port_picker$'`
 from the build directory.
+
+The checks advance on simulator signals and rendered frames. `desktop_offline` verifies seven pages at widths of 1320 and 540 pixels, then checks the offset and UTC confirmation after reconnecting. The scenario deadlines are 15 seconds for `desktop_offline` and 20 seconds for `background_service_ui`, including any capture writes. On timeout, check the reported `phase`. During page navigation, `page` 1–7 covers the wide window and 8–14 the narrow window. The `zoneStep` field identifies the current time zone check.
 
 desktop_offline runs QML with a disposable simulator and skips port enumeration.
 On Linux, run `companion_tests --simulator-only` and `preview_input_tests --simulator-only`

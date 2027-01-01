@@ -12,6 +12,7 @@
 #include <QSettings>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlIncubator>
 #include <QQuickItem>
 #include <QQuickView>
 #include <QTest>
@@ -290,8 +291,9 @@ static int clockRoles() {
     const auto button = [&](const QString &name) {
         return visibleItem(gallery.rootObject(), "setClock-" + id + "/" + name);
     };
+    // The gallery loads the whole package card asynchronously.
+    CHECK(waitFor([&] { return button("clock") && button("clock")->isEnabled(); }));
     CHECK(!button("app") && !button("preview"));
-    CHECK(button("clock") && button("clock")->isEnabled());
     const auto requests = client.diagnostics().value("requests");
     for (const auto &name : {"app", "preview", "missing"})
         hub.setRole(1, id, name);
@@ -302,9 +304,14 @@ static int clockRoles() {
         return !hub.busy() && runtime.manifest().id == id.toStdString() &&
             runtime.component().id == "preview";
     }));
+    CHECK(waitFor([&] { return button("clock") && button("clock")->isEnabled(); }));
     auto *clock = button("clock");
     CHECK(clock && QMetaObject::invokeMethod(clock, "clicked"));
-    CHECK(waitFor([&] { return !hub.busy() && runtime.component().id == "clock"; }));
+    // A successful role update refreshes the catalog and schedules new cards.
+    CHECK(waitFor([&] {
+        return !hub.busy() && runtime.component().id == "clock" &&
+            gallery.incubationController()->incubatingObjectCount() == 0;
+    }));
     return 0;
 }
 

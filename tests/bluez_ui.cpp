@@ -7,9 +7,12 @@
 #include "platform_app/Preview.h"
 #include "platform_app/Sensors.h"
 #include "platform_app/Studio.h"
+#include "platform_app/WatchTimeZone.h"
 #include "services/BackgroundAgent.h"
 #include <QApplication>
 #include <QDir>
+#include <QOpenGLContext>
+#include <QOpenGLFunctions>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
@@ -22,6 +25,7 @@
 #include <QTest>
 #include <atomic>
 #include <fcntl.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 struct PlatformClientTestAccess {
@@ -41,6 +45,35 @@ struct Ports {
     std::atomic_bool delay{};
 };
 
+// Resolve the driver on the render thread, where Qt's actual OpenGL context
+// is current. A GL context alone does not rule out a CPU rasterizer.
+struct Renderer {
+    std::atomic_bool checked{false};
+    std::atomic_bool accelerated{false};
+    void inspect() {
+        if (checked)
+            return;
+        auto *context = QOpenGLContext::currentContext();
+        if (!context)
+            return;
+        const auto *name = context->functions()->glGetString(GL_RENDERER);
+        using Query = int (*)(int, unsigned int *);
+        const auto query =
+            reinterpret_cast<Query>(context->getProcAddress("glXQueryCurrentRendererIntegerMESA"));
+        unsigned int hardware = 0;
+        constexpr int acceleratedMesa = 0x8186; // GLX_RENDERER_ACCELERATED_MESA
+        accelerated = name && query && query(acceleratedMesa, &hardware) && hardware == 1;
+        qInfo() << "Qt Quick GL renderer" << reinterpret_cast<const char *>(name) << "accelerated"
+                << accelerated.load() << "threaded" << (QThread::currentThread() != qApp->thread());
+        checked = true;
+    }
+};
+
+qint64 cpuUs(const rusage &usage) {
+    return (usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) * 1000000LL + usage.ru_utime.tv_usec +
+        usage.ru_stime.tv_usec;
+}
+
 // Use the production QML module, real controllers and hit testing.
 class Window {
     Localization localization;
@@ -50,6 +83,7 @@ public:
     PlatformClient client;
 
 private:
+    WatchTimeZone watchTimeZone{&client};
     IgniteHub hub{&client};
     Preview preview{&client};
     CompanionService companion{&client};
@@ -62,6 +96,28 @@ private:
     QTimer pulse;
     QElapsedTimer gap;
     qint64 longestGap = 0;
+    QString action;
+    QString slowAction;
+    rusage previous{};
+    qint64 slowCpu = 0;
+    long preemptions = 0;
+    bool gpu = false;
+    void sample() {
+        const auto elapsed = gap.restart();
+        rusage current{};
+        getrusage(RUSAGE_THREAD, &current);
+        if (elapsed > longestGap) {
+            longestGap = elapsed;
+            slowAction = action;
+            slowCpu = cpuUs(current) - cpuUs(previous);
+            preemptions = current.ru_nivcsw - previous.ru_nivcsw;
+        }
+        if (elapsed >= 80)
+            qInfo() << "GUI gap (ms)" << elapsed << action << "CPU (us)"
+                    << cpuUs(current) - cpuUs(previous) << "preemptions"
+                    << current.ru_nivcsw - previous.ru_nivcsw;
+        previous = current;
+    }
     QQuickItem *find(QQuickItem *item, const QString &name) const {
         if (item->objectName() == name && item->isVisible())
             return item;
@@ -72,8 +128,8 @@ private:
     }
 
 public:
-    Window(bool animations, const QString &port, const std::shared_ptr<Ports> &ports)
-        : animated(animations) {
+    Window(bool animations, bool hardware, const QString &port, const std::shared_ptr<Ports> &ports)
+        : animated(animations), gpu(hardware) {
         auto *gui = QThread::currentThread();
         PlatformClientTestAccess::setEnumerator(client, [ports, port, gui] {
             if (QThread::currentThread() == gui)
@@ -91,6 +147,9 @@ public:
         engine.addImageProvider("ignite", new PreviewProvider(&preview));
         auto *context = engine.rootContext();
         context->setContextProperty("client", &client);
+        context->setContextProperty("watchTimeZone", &watchTimeZone);
+        QObject::connect(
+            &localization, &Localization::languageChanged, &watchTimeZone, &WatchTimeZone::changed);
         context->setContextProperty("localization", &localization);
         context->setContextProperty("backgroundAgent", &backgroundAgent);
         context->setContextProperty("hub", &hub);
@@ -105,14 +164,25 @@ public:
         engine.loadFromModule("Flint.Flare", "Main");
         const auto loaded = startup.elapsed();
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
-        CHECK(window && QTest::qWaitForWindowExposed(window));
+        CHECK(window);
+        const auto renderer = std::make_shared<Renderer>();
+        if (gpu)
+            QObject::connect(
+                window, &QQuickWindow::beforeRendering, window, [renderer] { renderer->inspect(); },
+                Qt::DirectConnection);
+        CHECK(QTest::qWaitForWindowExposed(window));
+        if (gpu) {
+            CHECK(window->rendererInterface()->graphicsApi() == QSGRendererInterface::OpenGL);
+            until([&] { return renderer->checked.load(); });
+            CHECK(renderer->accelerated);
+        }
         auto *theme = engine.singletonInstance<QObject *>(qmlTypeId("Flint.Flare", 1, 0, "Theme"));
         CHECK(theme && theme->property("animations").toBool() == animated);
         qInfo() << "Startup (ms) QML" << loaded << "exposed" << startup.elapsed() << "animations"
                 << animated;
         CHECK(ports->calls == 0);
-        QObject::connect(&pulse, &QTimer::timeout, &pulse,
-            [this] { longestGap = std::max(longestGap, gap.restart()); });
+        QObject::connect(&pulse, &QTimer::timeout, &pulse, [this] { sample(); });
+        getrusage(RUSAGE_THREAD, &previous);
         gap.start();
         pulse.start(16);
         // No warm-up or synthetic frame before the first real click.
@@ -121,7 +191,8 @@ public:
         CHECK(client.ports().isEmpty());
     }
     void checkPulse() {
-        qInfo() << "Longest GUI timer gap (ms)" << longestGap;
+        qInfo() << "Longest GUI timer gap (ms)" << longestGap << slowAction << "CPU (us)" << slowCpu
+                << "preemptions" << preemptions;
         CHECK(longestGap > 0 && longestGap < 1500);
     }
     void navigate(const QString &button, int section) {
@@ -155,6 +226,44 @@ public:
                 << settled << "moving frames" << movingFrames;
         CHECK(settled < 1500);
         CHECK(animated ? movingFrames > 0 : movingFrames == 0);
+        if (gpu && section == 0) {
+            auto *hero = item("heroAtmosphere");
+            CHECK(hero && hero->property("gpuAvailable").toBool());
+            const auto phase = hero->property("phase").toDouble();
+            window->requestActivate();
+            until([&] { return hero->property("phase").toDouble() > phase; }, 1500);
+            qInfo() << "Hero shader clock advanced during scan";
+        }
+    }
+    bool hasCatalog() const {
+        return !hub.packages().isEmpty();
+    }
+    void verifyHiddenPages() {
+        CHECK(!hub.packages().isEmpty());
+        const auto *content = window->findChild<QQuickItem *>("watchContent");
+        CHECK(content && !content->property("active").toBool());
+        for (const auto &entry : hub.packages())
+            CHECK(!item("packageCard-" + entry.toMap().value("id").toString()));
+    }
+    void visitPages() {
+        verifyHiddenPages();
+        const auto packages = hub.packages();
+        navigate("navigation-2", 2);
+        until(
+            [&] {
+                for (const auto &entry : packages) {
+                    const auto *card = item("packageCard-" + entry.toMap().value("id").toString());
+                    if (!card || card->width() < 1 || card->height() < 1)
+                        return false;
+                }
+                return true;
+            },
+            5000);
+        qInfo() << "Loaded Hub cards" << packages.size();
+        navigate("navigation-1", 1);
+        until([&] { return item("watchDetails"); });
+        CHECK(!item("watchEmptyState"));
+        navigate("connectionButton", 6);
     }
     void selectUsb() {
         auto *picker = item("usbPortPicker");
@@ -166,6 +275,7 @@ public:
         CHECK(picker->property("currentIndex").toInt() == 0 && item("connectUsb")->isEnabled());
     }
     void resize(int width, int height) {
+        action = "resize";
         window->resize(width, height);
         responsive();
         auto *pages = item("pageStack");
@@ -177,6 +287,7 @@ public:
         return find(window->contentItem(), name);
     }
     void click(const QString &name) {
+        action = name;
         auto *button = item(name);
         if (!button || !button->isEnabled())
             qWarning() << "Unavailable button" << name;
@@ -289,7 +400,7 @@ public:
         CHECK(grantpt(master) == 0 && unlockpt(master) == 0 && ptsname(master));
         return QString::fromLocal8Bit(ptsname(master));
     }
-    void openUsb(Window &ui) {
+    void openUsb(Window &ui, bool pair = true) {
         ui.selectUsb();
         ui.click("connectUsb");
         until([&] {
@@ -304,6 +415,8 @@ public:
             ui.responsive();
             CHECK(ui.client.connected());
         }
+        if (!pair)
+            return;
         ui.click("openPairingButton");
         until([&] {
             pumpUsb();
@@ -502,6 +615,7 @@ void rejectMismatch(Window &ui, Bluez &bluez, Watch &watch, bool delayed) {
     watch.holdReject = delayed;
     const int previous = watch.rejections;
     watch.openUsb(ui);
+    ui.verifyHiddenPages();
     selectWatch(ui, bluez);
     deviceState(bluez, false, {{"Connected", false}});
     const auto agent = bluez.take("RegisterAgent");
@@ -610,7 +724,8 @@ void rejectWithoutUsb(Window &ui, Bluez &bluez) {
 } // namespace
 
 int main(int argc, char **argv) {
-    if (argc != 2 && !(argc == 3 && QByteArray(argv[2]) == "animated"))
+    const bool gpu = argc == 3 && QByteArray(argv[2]) == "gpu";
+    if (argc != 2 && !gpu && !(argc == 3 && QByteArray(argv[2]) == "animated"))
         return 2;
     QTemporaryDir home;
     const auto bus = isolatedBusAddress();
@@ -621,7 +736,13 @@ int main(int argc, char **argv) {
         if (!qputenv(key, home.path().toUtf8()))
             return 2;
     qputenv("QT_QPA_PLATFORM", "offscreen");
-    qputenv("QT_QUICK_BACKEND", "software");
+    if (gpu) {
+        qunsetenv("QMLSCENE_DEVICE");
+        qputenv("QT_QUICK_BACKEND", "rhi");
+        qputenv("QSG_RHI_BACKEND", "opengl");
+    } else {
+        qputenv("QT_QUICK_BACKEND", "software");
+    }
     qputenv("QML_DISABLE_DISK_CACHE", "1");
     QQuickStyle::setStyle("Basic");
     QApplication app(argc, argv);
@@ -635,7 +756,7 @@ int main(int argc, char **argv) {
         Bluez bluez;
         Watch watch;
         auto ports = std::make_shared<Ports>();
-        Window ui(argc == 3, watch.createPort(), ports);
+        Window ui(argc == 3, gpu, watch.createPort(), ports);
         scanTimeout(ui, bluez, *ports);
         cancelAndReconnect(ui, bluez, watch, *ports);
         ui.resize(1024, 768);
@@ -643,6 +764,18 @@ int main(int argc, char **argv) {
         rejectMismatch(ui, bluez, watch, true);
         newPairing(ui, bluez, watch);
         rejectWithoutUsb(ui, bluez);
+        watch.openUsb(ui, false);
+        until([&] {
+            watch.pumpUsb();
+            return ui.hasCatalog();
+        });
+        ui.visitPages();
+        ui.click("disconnectButton");
+        until([&] {
+            watch.pumpUsb();
+            return !ui.client.localTrustChannel() && ui.client.transport().isEmpty();
+        });
+        ui.responsive();
         ui.checkPulse();
         CHECK(bluez.pending.isEmpty());
     } catch (const std::exception &error) {
