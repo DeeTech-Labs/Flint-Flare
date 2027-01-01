@@ -37,6 +37,7 @@ qt_add_executable(flint_flare
     src/device/BleTransport.cpp src/device/BleTransport.h
     src/device/BluezDiscoverySession.cpp src/device/BluezDiscoverySession.h
     src/device/BluezPairingAgent.cpp src/device/BluezPairingAgent.h
+    src/device/BluezGattSession.cpp src/device/BluezGattSession.h
     src/services/BackgroundAgent.cpp src/services/BackgroundAgent.h
     src/localization/Localization.cpp src/localization/Localization.h
 )
@@ -72,13 +73,15 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
         tests/bluez_discovery.cpp
         src/device/BleTransport.cpp src/device/BleTransport.h
         src/device/BluezDiscoverySession.cpp src/device/BluezDiscoverySession.h
-        src/device/BluezPairingAgent.cpp src/device/BluezPairingAgent.h)
+        src/device/BluezPairingAgent.cpp src/device/BluezPairingAgent.h
+        src/device/BluezGattSession.cpp src/device/BluezGattSession.h)
     target_include_directories(bluez_discovery_tests PRIVATE src)
     target_compile_definitions(bluez_discovery_tests PRIVATE FLINT_BLUEZ_DBUS)
     target_link_libraries(bluez_discovery_tests PRIVATE Qt6::Bluetooth Qt6::DBus)
     add_test(NAME bluez_discovery COMMAND bluez_discovery_tests "${DBUS_DAEMON}")
     add_test(NAME bluez_pairing COMMAND bluez_discovery_tests "${DBUS_DAEMON}" pairing)
-    set_tests_properties(bluez_discovery bluez_pairing PROPERTIES TIMEOUT 35)
+    add_test(NAME bluez_gatt COMMAND bluez_discovery_tests "${DBUS_DAEMON}" gatt)
+    set_tests_properties(bluez_discovery bluez_pairing bluez_gatt PROPERTIES TIMEOUT 35)
 endif()
 
 if(BUILD_TESTING)
@@ -96,7 +99,8 @@ if(BUILD_TESTING)
         src/platform_app/CompanionService.cpp src/platform_app/CompanionService.h
         src/device/BleTransport.cpp src/device/BleTransport.h
         src/device/BluezDiscoverySession.cpp src/device/BluezDiscoverySession.h
-        src/device/BluezPairingAgent.cpp src/device/BluezPairingAgent.h)
+        src/device/BluezPairingAgent.cpp src/device/BluezPairingAgent.h
+        src/device/BluezGattSession.cpp src/device/BluezGattSession.h)
     target_include_directories(companion_tests PRIVATE src)
     target_link_libraries(companion_tests PRIVATE Flint::Platform Qt6::SerialPort Qt6::Bluetooth)
     add_dependencies(companion_tests flare_budget_package)
@@ -132,7 +136,8 @@ if(BUILD_TESTING AND FLINT_ENABLE_LUA)
         src/platform_app/Preview.cpp src/platform_app/Preview.h
         src/device/BleTransport.cpp src/device/BleTransport.h
         src/device/BluezDiscoverySession.cpp src/device/BluezDiscoverySession.h
-        src/device/BluezPairingAgent.cpp src/device/BluezPairingAgent.h)
+        src/device/BluezPairingAgent.cpp src/device/BluezPairingAgent.h
+        src/device/BluezGattSession.cpp src/device/BluezGattSession.h)
     target_include_directories(preview_input_tests PRIVATE src)
     target_link_libraries(preview_input_tests PRIVATE Flint::Platform
         Qt6::Quick Qt6::SerialPort Qt6::Bluetooth Qt6::Widgets)
@@ -170,7 +175,8 @@ if(BUILD_TESTING)
         src/platform_app/PlatformClient.cpp src/platform_app/PlatformClient.h
         src/device/BleTransport.cpp src/device/BleTransport.h
         src/device/BluezDiscoverySession.cpp src/device/BluezDiscoverySession.h
-        src/device/BluezPairingAgent.cpp src/device/BluezPairingAgent.h)
+        src/device/BluezPairingAgent.cpp src/device/BluezPairingAgent.h
+        src/device/BluezGattSession.cpp src/device/BluezGattSession.h)
     target_include_directories(flare_sensor_tests PRIVATE src)
     target_link_libraries(flare_sensor_tests PRIVATE Flint::Platform Qt6::SerialPort Qt6::Bluetooth)
     target_compile_definitions(flare_sensor_tests PRIVATE FLINT_FLARE_VERSION="${PROJECT_VERSION}")
@@ -191,7 +197,8 @@ if(BUILD_TESTING AND FLINT_ENABLE_LUA)
         src/platform_app/PlatformClient.cpp src/platform_app/PlatformClient.h
         src/device/BleTransport.cpp src/device/BleTransport.h
         src/device/BluezDiscoverySession.cpp src/device/BluezDiscoverySession.h
-        src/device/BluezPairingAgent.cpp src/device/BluezPairingAgent.h)
+        src/device/BluezPairingAgent.cpp src/device/BluezPairingAgent.h
+        src/device/BluezGattSession.cpp src/device/BluezGattSession.h)
     target_include_directories(background_service_tests PRIVATE src)
     target_link_libraries(background_service_tests PRIVATE Flint::Platform Qt6::SerialPort Qt6::Bluetooth)
     target_compile_definitions(background_service_tests PRIVATE FLINT_FLARE_VERSION="${PROJECT_VERSION}"

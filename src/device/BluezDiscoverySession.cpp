@@ -145,7 +145,6 @@ class BluezScan final : public QObject {
             return release();
         session->m_adapterPath = adapter;
         session->m_owner = owner;
-        session->m_peerBus = buses->peer;
         deadline.start(12000);
         const auto snapshot = devices;
         for (const auto &device : snapshot) {
@@ -287,21 +286,12 @@ void BluezDiscoverySession::start() {
         return;
     m_adapterPath.clear();
     m_owner.clear();
-    m_peerBus.reset();
     m_scan = new BluezScan(this);
 }
 
 void BluezDiscoverySession::stop() {
     if (auto *scan = std::exchange(m_scan, nullptr))
         scan->retire();
-}
-
-void BluezDiscoverySession::disconnectPeer(const QBluetoothAddress &address) {
-    if (!m_peerBus || address.isNull())
-        return;
-    auto path = m_adapterPath + "/dev_" + address.toString().replace(':', '_');
-    if (!m_peerBus->send(method(m_owner, path, deviceInterface, "Disconnect")))
-        qWarning() << "Cannot queue BlueZ disconnect";
 }
 
 #include "BluezDiscoverySession.moc"

@@ -58,10 +58,24 @@ Otherwise the same private client registers a `DisplayYesNo` agent and
 requests `Device1.Pair`. The agent accepts a numeric challenge only from
 that BlueZ owner for the selected device. The user must compare the code
 over trusted USB and explicitly accept it within 25 seconds. Flare checks
-`Paired` again after a successful reply before creating the Qt GATT controller.
+`Paired` again after a successful reply before starting GATT.
 
 Cancelling rejects a pending challenge and closes the private client.
 Late replies cannot open a new connection. Flare does not remove an existing
 bond or set `Trusted`. The overall connection deadline remains 30 seconds.
-Subsequent GATT operations use Qt Bluetooth. Other operating systems keep
-their existing Qt Bluetooth workflow.
+Other operating systems keep their existing Qt Bluetooth workflow.
+
+## GATT on Linux
+
+The verified private D-Bus connection continues into GATT. Flare subscribes
+to BlueZ device changes, checks the selected peer again and requests
+`Connect` only if needed. After `ServicesResolved`, it asynchronously matches
+the FlinT service, writable RX, TX with indications and the client configuration
+descriptor by UUID and parent object. BlueZ manages that descriptor through
+`StartNotify`. Only a successful subscription starts the application handshake.
+
+Flare sends one fragment of up to 20 bytes per `WriteValue` request. An early
+indication cannot acknowledge a write. Each fragment has its own 30-second
+deadline. Disconnecting discards the remaining fragments and late replies.
+Flare releases its subscription and sends `Disconnect` only for a link it
+initiated, including a pending connection. Pre-existing links stay open.

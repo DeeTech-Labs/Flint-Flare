@@ -1,5 +1,6 @@
 #include "device/BleTransport.h"
 #include <QCoreApplication>
+#include <QDBusConnection>
 #include <QDBusMetaType>
 #include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
@@ -203,7 +204,7 @@ void errorsAndLifetime(Bluez &bluez) {
     CHECK(bluez.pending.isEmpty() && !session.scanning());
 }
 
-void devicesAndDisconnect(Bluez &bluez) {
+void deviceDiscovery(Bluez &bluez) {
     BluezDiscoverySession session;
     QList<QBluetoothDeviceInfo> devices;
     QObject::connect(&session, &BluezDiscoverySession::discovered, &session,
@@ -213,7 +214,6 @@ void devicesAndDisconnect(Bluez &bluez) {
     bluez.reply(start);
     until([&] { return !devices.isEmpty(); });
     CHECK(BleTransport::isCandidate(devices.first()));
-    const auto address = devices.first().address();
     auto foreign = bluez.properties;
     foreign["Adapter"] = QVariant::fromValue(QDBusObjectPath("/org/bluez/hci2"));
     auto ignored = QDBusMessage::createSignal("/", manager, "InterfacesAdded");
@@ -236,12 +236,6 @@ void devicesAndDisconnect(Bluez &bluez) {
     bluez.changed(adapter, adapterInterface, {{"Powered", false}});
     const auto stop = bluez.stop(start);
     CHECK(!session.scanning());
-    session.disconnectPeer({});
-    session.disconnectPeer(address);
-    const auto disconnect = bluez.take("Disconnect");
-    CHECK(disconnect.path() == peer && disconnect.interface() == device);
-    heartbeat();
-    bluez.reply(disconnect);
     bluez.reply(stop);
     heartbeat();
     CHECK(bluez.pending.isEmpty());
@@ -529,11 +523,285 @@ void pairingOutcomes(Bluez &bluez) {
     heartbeat();
     CHECK(bluez.pending.isEmpty() && done == 1 && errors == 7);
 }
+const QString gattService = "org.bluez.GattService1";
+const QString gattChar = "org.bluez.GattCharacteristic1";
+const QString gattDesc = "org.bluez.GattDescriptor1";
+const QDBusObjectPath servicePath(peer + "/service0001");
+const QDBusObjectPath rxPath(servicePath.path() + "/char0002");
+const QDBusObjectPath txPath(servicePath.path() + "/char0004");
+const QDBusObjectPath cccdPath(txPath.path() + "/desc0006");
+
+Objects attributes(const Bluez &bluez) {
+    auto objects = bluez.objects;
+    auto &state = objects[QDBusObjectPath(peer)][device];
+    state["Paired"] = true;
+    state["Connected"] = true;
+    state["ServicesResolved"] = true;
+    objects[servicePath][gattService] = {{"UUID", uuid}, {"Device", peerPath}, {"Primary", true}};
+    objects[rxPath][gattChar] = {{"UUID", "e7f10002-7a1e-4b5c-9d2f-46544c494e54"},
+        {"Service", QVariant::fromValue(servicePath)}, {"Flags", QStringList{"write"}}};
+    objects[txPath][gattChar] = {{"UUID", "e7f10003-7a1e-4b5c-9d2f-46544c494e54"},
+        {"Service", QVariant::fromValue(servicePath)}, {"Flags", QStringList{"indicate"}}};
+    objects[cccdPath][gattDesc] = {{"UUID", "00002902-0000-1000-8000-00805f9b34fb"},
+        {"Characteristic", QVariant::fromValue(txPath)}};
+    return objects;
+}
+
+void openGatt(Bluez &bluez, BleTransport &transport, bool connected = false) {
+    if (transport.devices().isEmpty()) {
+        transport.scan();
+        const auto scan = bluez.start();
+        bluez.reply(scan);
+        until([&] { return transport.devices().size() == 1; });
+        transport.open(address.toString());
+        bluez.reply(bluez.stop(scan));
+    } else {
+        transport.open(address.toString());
+    }
+    CHECK(transport.active() && !transport.ready() && !transport.canWrite());
+    deviceState(bluez, true, {{"Connected", connected}});
+    deviceState(bluez, true, {{"Connected", connected}, {"ServicesResolved", connected}});
+}
+
+QDBusMessage gattCall(
+    Bluez &bluez, const QString &member, const QString &path, const QString &sender = {}) {
+    const auto call = bluez.take(member);
+    CHECK(call.path() == path && (sender.isEmpty() || call.service() == sender));
+    CHECK(call.interface() == (path == peer ? device : path == "/" ? manager : gattChar));
+    return call;
+}
+
+QDBusMessage subscribe(Bluez &bluez, const QString &sender = {}) {
+    const auto list = gattCall(bluez, "GetManagedObjects", "/", sender);
+    CHECK(bluez.bus.send(list.createReply(QVariant::fromValue(attributes(bluez)))));
+    return gattCall(bluez, "StartNotify", txPath.path(), list.service());
+}
+
+QDBusMessage fragment(Bluez &bluez, const QString &sender, const QByteArray &data) {
+    const auto write = gattCall(bluez, "WriteValue", rxPath.path(), sender);
+    CHECK(write.arguments().size() == 2 && write.arguments().first().toByteArray() == data);
+    const auto options = qdbus_cast<QVariantMap>(write.arguments().last());
+    CHECK(options.size() == 1 && options.value("type") == "request");
+    return write;
+}
+
+void gattExchange(Bluez &bluez) {
+    BleTransport transport;
+    int ready = 0, writable = 0, errors = 0;
+    QList<QByteArray> values;
+    QObject::connect(&transport, &BleTransport::readyChanged, &transport, [&] { ++ready; });
+    QObject::connect(&transport, &BleTransport::writable, &transport, [&] { ++writable; });
+    QObject::connect(&transport, &BleTransport::error, &transport, [&] { ++errors; });
+    QObject::connect(&transport, &BleTransport::received, &transport,
+        [&](const auto &bytes) { values.append(bytes); });
+
+    openGatt(bluez, transport);
+    const auto connect = gattCall(bluez, "Connect", peer);
+    const auto sender = connect.service();
+    heartbeat();
+    CHECK(!transport.ready() && !transport.write("premature") && bluez.pending.isEmpty());
+    bluez.reply(connect);
+    deviceState(bluez, true, {{"Connected", true}, {"ServicesResolved", false}});
+    heartbeat();
+    CHECK(bluez.pending.isEmpty());
+    bluez.changed(peer, device, {{"ServicesResolved", true}});
+    const auto start = subscribe(bluez, sender);
+    bluez.changed(txPath.path(), gattChar, {{"Value", QByteArray("before subscription")}});
+    heartbeat();
+    CHECK(!ready && values.isEmpty() && !transport.canWrite());
+    bluez.reply(start);
+    until([&] { return transport.ready(); });
+    CHECK(ready == 1 && transport.canWrite() && !transport.write(QByteArray(4117, 'x')));
+    const QByteArray frame = QByteArray(20, 'x') + QByteArray(20, '\0') + "last";
+    CHECK(transport.write(frame));
+    const auto first = fragment(bluez, sender, frame.left(20));
+    CHECK(!transport.write("overlap") && !transport.canWrite());
+    heartbeat();
+    CHECK(bluez.pending.isEmpty());
+    bluez.reply(first);
+    bluez.reply(fragment(bluez, sender, frame.mid(20, 20)));
+    const auto last = fragment(bluez, sender, "last");
+    bluez.changed(rxPath.path(), gattChar, {{"Value", QByteArray("wrong path")}});
+    bluez.changed(txPath.path(), device, {{"Value", QByteArray("wrong interface")}});
+    auto spoof = QDBusMessage::createSignal(
+        txPath.path(), "org.freedesktop.DBus.Properties", "PropertiesChanged");
+    spoof << gattChar << QVariantMap{{"Value", QByteArray("wrong sender")}} << QStringList{};
+    CHECK(QDBusConnection::systemBus().send(spoof));
+    const QByteArray response = QByteArray::fromHex("0011ff00");
+    bluez.changed(txPath.path(), gattChar, {{"Value", response}});
+    until([&] { return !values.isEmpty(); });
+    CHECK(values == QList<QByteArray>{response} && !writable && !transport.canWrite());
+    bluez.reply(last);
+    until([&] { return writable == 1; });
+    CHECK(transport.canWrite());
+    transport.close();
+    transport.close();
+    const auto stop = gattCall(bluez, "StopNotify", txPath.path(), sender);
+    const auto disconnect = gattCall(bluez, "Disconnect", peer, sender);
+    heartbeat();
+    CHECK(!transport.active() && !transport.ready() && !transport.canWrite() && !errors);
+    bluez.reply(disconnect);
+    bluez.reply(stop);
+    CHECK(bluez.pending.isEmpty());
+}
+
+void gattCancellation(Bluez &bluez) {
+    BleTransport transport;
+    int ready = 0, writable = 0, errors = 0;
+    QObject::connect(&transport, &BleTransport::readyChanged, &transport, [&] { ++ready; });
+    QObject::connect(&transport, &BleTransport::writable, &transport, [&] { ++writable; });
+    QObject::connect(&transport, &BleTransport::error, &transport, [&] { ++errors; });
+    openGatt(bluez, transport);
+    const auto oldConnect = gattCall(bluez, "Connect", peer);
+    transport.close();
+    auto disconnect = gattCall(bluez, "Disconnect", peer, oldConnect.service());
+
+    openGatt(bluez, transport);
+    const auto fresh = gattCall(bluez, "Connect", peer);
+    CHECK(fresh.service() != oldConnect.service());
+    bluez.changed(peer, device, {{"Connected", true}, {"ServicesResolved", true}});
+    bluez.reply(fresh);
+    deviceState(bluez, true, {{"Connected", true}, {"ServicesResolved", true}});
+    const auto oldList = gattCall(bluez, "GetManagedObjects", "/", fresh.service());
+    bluez.reply(oldConnect);
+    bluez.reject(disconnect);
+    heartbeat();
+    CHECK(bluez.pending.isEmpty() && !errors && !ready);
+    transport.close();
+    bluez.reply(gattCall(bluez, "Disconnect", peer, fresh.service()));
+
+    // This connection was already open. Only our notification client may be released.
+    openGatt(bluez, transport, true);
+    const auto lateStart = subscribe(bluez);
+    CHECK(bluez.bus.send(oldList.createReply(QVariant::fromValue(attributes(bluez)))));
+    transport.close();
+    const auto lateStop = gattCall(bluez, "StopNotify", txPath.path(), lateStart.service());
+    openGatt(bluez, transport, true);
+    auto start = subscribe(bluez);
+    bluez.reply(lateStart);
+    bluez.reject(lateStop);
+    heartbeat();
+    CHECK(bluez.pending.isEmpty() && !errors && !ready && !transport.ready());
+    bluez.reply(start);
+    until([&] { return ready == 1; });
+    CHECK(transport.write(QByteArray(21, 'a')));
+    const auto staleWrite = fragment(bluez, start.service(), QByteArray(20, 'a'));
+    transport.close();
+    bluez.reply(gattCall(bluez, "StopNotify", txPath.path(), start.service()));
+
+    openGatt(bluez, transport, true);
+    start = subscribe(bluez);
+    bluez.reply(start);
+    until([&] { return ready == 2; });
+    CHECK(transport.write("new"));
+    const auto current = fragment(bluez, start.service(), "new");
+    bluez.reply(staleWrite);
+    heartbeat();
+    CHECK(!writable && !errors && !transport.canWrite() && bluez.pending.isEmpty());
+    bluez.reply(current);
+    until([&] { return writable == 1; });
+    bluez.changed(peer, device, {{"Connected", false}});
+    until([&] { return errors == 1; });
+    bluez.reply(gattCall(bluez, "StopNotify", txPath.path(), start.service()));
+    heartbeat();
+    CHECK(!transport.active() && !transport.ready() && bluez.pending.isEmpty());
+}
+
+void gattAfterPairing(Bluez &bluez) {
+    BleTransport transport;
+    int errors = 0;
+    QObject::connect(&transport, &BleTransport::error, &transport, [&] { ++errors; });
+    transport.scan();
+    const auto scan = bluez.start();
+    bluez.reply(scan);
+    until([&] { return transport.devices().size() == 1; });
+    transport.open(address.toString());
+    bluez.reply(bluez.stop(scan));
+    deviceState(bluez, false, {{"Connected", false}});
+    const auto agent = bluez.take("RegisterAgent");
+    const auto pairing = pair(bluez, agent);
+    const auto challenge = ask(bluez.bus, agent, "RequestConfirmation", {peerPath, 123u});
+    until([&] { return transport.pairingCode() == "000123"; });
+    transport.confirmPairing(true);
+    checkAnswer(challenge, true);
+    bluez.reply(pairing);
+    deviceState(bluez, true, {{"Connected", true}});
+    unregistered(bluez, agent);
+
+    // The signal overtakes a delayed snapshot. A second signal must not duplicate discovery.
+    auto query = bluez.take("GetAll");
+    CHECK(query.service() == agent.service() && query.path() == peer);
+    bluez.changed(peer, device, {{"ServicesResolved", true}});
+    heartbeat();
+    auto state = bluez.properties;
+    state["Connected"] = true;
+    state["Paired"] = true;
+    state["ServicesResolved"] = false;
+    CHECK(bluez.bus.send(query.createReply(QVariant::fromValue(state))));
+    const auto list = gattCall(bluez, "GetManagedObjects", "/", agent.service());
+    bluez.changed(peer, device, {{"ServicesResolved", true}});
+    CHECK(bluez.bus.send(list.createReply(QVariant::fromValue(attributes(bluez)))));
+    bluez.reply(gattCall(bluez, "StartNotify", txPath.path(), agent.service()));
+    until([&] { return transport.ready(); });
+    auto removed = QDBusMessage::createSignal("/", manager, "InterfacesRemoved");
+    removed << QVariant::fromValue(txPath) << QStringList{gattChar};
+    CHECK(bluez.bus.send(removed));
+    until([&] { return errors == 1; });
+    bluez.reply(gattCall(bluez, "StopNotify", txPath.path(), agent.service()));
+    bluez.reply(gattCall(bluez, "Disconnect", peer, agent.service()));
+    CHECK(!transport.active() && !transport.ready() && bluez.pending.isEmpty());
+}
+
+void gattFailures(Bluez &bluez) {
+    BleTransport transport;
+    QStringList errors;
+    QObject::connect(&transport, &BleTransport::error, &transport,
+        [&](const auto &error) { errors.append(error); });
+    openGatt(bluez, transport);
+    bluez.reject(gattCall(bluez, "Connect", peer));
+    until([&] { return errors.size() == 1; });
+    CHECK(!transport.active() && bluez.pending.isEmpty());
+    for (int i = 0; i < 5; ++i) {
+        openGatt(bluez, transport, true);
+        const auto list = gattCall(bluez, "GetManagedObjects", "/");
+        auto objects = attributes(bluez);
+        if (i == 0)
+            objects.remove(servicePath);
+        if (i == 1)
+            objects[rxPath][gattChar]["Flags"] = QStringList{"write-without-response"};
+        if (i == 2)
+            objects[txPath][gattChar]["Flags"] = QStringList{"notify"};
+        if (i == 3)
+            objects.remove(cccdPath);
+        if (i == 4)
+            objects[txPath][gattChar]["Service"] = peerPath;
+        CHECK(bluez.bus.send(list.createReply(QVariant::fromValue(objects))));
+        until([&] { return errors.size() == i + 2; });
+        CHECK(!transport.active() && !transport.ready() && bluez.pending.isEmpty());
+    }
+    openGatt(bluez, transport, true);
+    const auto start = subscribe(bluez);
+    until([&] { return errors.size() == 7; }, 6000);
+    bluez.reply(gattCall(bluez, "StopNotify", txPath.path(), start.service()));
+    bluez.reply(start);
+    heartbeat();
+    CHECK(bluez.pending.isEmpty() && !transport.active() && !transport.ready());
+    openGatt(bluez, transport, true);
+    const auto finalStart = subscribe(bluez);
+    bluez.reply(finalStart);
+    until([&] { return transport.ready(); });
+    CHECK(transport.write("fail"));
+    bluez.reject(fragment(bluez, finalStart.service(), "fail"));
+    until([&] { return errors.size() == 8; });
+    bluez.reply(gattCall(bluez, "StopNotify", txPath.path(), finalStart.service()));
+    CHECK(!transport.active() && !transport.canWrite() && bluez.pending.isEmpty());
+}
 } // namespace
 
 int main(int argc, char **argv) {
     const bool pairing = argc == 3 && QByteArray(argv[2]) == "pairing";
-    if (!pairing && argc != 2)
+    const bool gatt = argc == 3 && QByteArray(argv[2]) == "gatt";
+    if (!pairing && !gatt && argc != 2)
         return 2;
     const auto address =
         "unix:abstract=flare-test-" + QUuid::createUuid().toByteArray(QUuid::WithoutBraces);
@@ -551,14 +819,19 @@ int main(int argc, char **argv) {
     int result = 0;
     try {
         Bluez bluez;
-        if (pairing) {
+        if (gatt) {
+            gattExchange(bluez);
+            gattCancellation(bluez);
+            gattAfterPairing(bluez);
+            gattFailures(bluez);
+        } else if (pairing) {
             numericComparison(bluez);
             pairingCancellation(bluez);
             pairingOutcomes(bluez);
         } else {
             cancellation(bluez);
             errorsAndLifetime(bluez);
-            devicesAndDisconnect(bluez);
+            deviceDiscovery(bluez);
             ownershipAndDeadline(bluez);
         }
     } catch (const std::exception &error) {

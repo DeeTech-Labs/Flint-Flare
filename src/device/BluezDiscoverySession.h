@@ -1,9 +1,7 @@
 #pragma once
 #ifdef FLINT_BLUEZ_DBUS
 #include <QBluetoothDeviceInfo>
-#include <QDBusConnection>
 #include <QObject>
-#include <optional>
 
 class BluezScan;
 
@@ -23,7 +21,6 @@ public:
     QString adapterPath() const {
         return m_adapterPath;
     }
-    void disconnectPeer(const QBluetoothAddress &address);
 
 signals:
     void discovered(const QBluetoothDeviceInfo &device);
@@ -33,7 +30,6 @@ signals:
 private:
     friend class BluezScan;
     BluezScan *m_scan = nullptr;
-    std::optional<QDBusConnection> m_peerBus;
     QString m_owner, m_adapterPath;
 };
 #endif
