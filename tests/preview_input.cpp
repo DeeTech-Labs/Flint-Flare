@@ -12,6 +12,7 @@
 #include <QSettings>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlIncubator>
 #include <QQuickItem>
 #include <QQuickView>
 #include <QTest>
@@ -295,7 +296,11 @@ static int clockRoles() {
     CHECK(waitFor([&] { return button("clock") && button("clock")->isEnabled(); }));
     auto *clock = button("clock");
     CHECK(clock && QMetaObject::invokeMethod(clock, "clicked"));
-    CHECK(waitFor([&] { return !hub.busy() && runtime.component().id == "clock"; }));
+    // A successful role update refreshes the catalog and schedules new cards.
+    CHECK(waitFor([&] {
+        return !hub.busy() && runtime.component().id == "clock" &&
+            gallery.incubationController()->incubatingObjectCount() == 0;
+    }));
     return 0;
 }
 
