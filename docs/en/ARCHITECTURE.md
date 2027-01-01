@@ -34,3 +34,24 @@ With `CapSessionClose`, USB shutdown sends `session_close` and asynchronously wa
 The watch Bluetooth policy is exposed only with `CapBlePolicy`. Flare reads it at handshake, displays confirmed settings and blocks duplicate writes until a reply. Errors preserve the displayed policy. Re-enabling a disabled radio requires USB. Companion consent and Ignite Hub never change this setting.
 
 Disconnect cancels resumable install verification only before publication starts. Beyond that boundary the SDK completes durable publication and discards the old session reply. After reconnect Hub refreshes the catalog; losing the connection/ACK does not prove installation cancellation. Wire method/request ID and the 45-second timeout are unchanged.
+
+## Bluetooth discovery on Linux
+
+When you select Scan Bluetooth, Flare requests a BLE scan on the default
+BlueZ adapter. It collects results for 12 seconds after a successful start.
+If the scan fails, check that Bluetooth is enabled and try again.
+Flare opens a separate D-Bus connection for each scan. Ending a scan
+releases only its own session, so the system discovery indicator can
+stay active while another client scans.
+
+Discovery, BLE filtering and stop requests run asynchronously. Cancellation
+immediately excludes results from the old session. If BlueZ acknowledges
+a start late, Flare sends a stop from the same caller. The private connection
+closes on timeout. Device disconnect and agent removal are queued without
+waiting for acknowledgement. Delivery of the disconnect request during
+application exit is best effort.
+
+Pairing starts only after you select a device and press BLE. Agent registration
+and Qt Bluetooth operations during pairing can still wait for BlueZ.
+For a new pairing, verify the code through the trusted USB connection
+before confirming. Other operating systems continue to use Qt Bluetooth discovery.

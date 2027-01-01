@@ -53,6 +53,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+- Keep Linux Bluetooth discovery responsive while BlueZ is slow. Cancelling or restarting a scan releases only that scan's session. Disconnect requests and pairing agent removal no longer wait for a BlueZ reply.
 - Close a stalled Bluetooth session if a fragment write goes unconfirmed, even when the watch has already replied.
 - Check the active package and component before and after fetching a remote frame. Preview discards frames that cross a screen change.
 - Wait for device information before installing or previewing remote packages. Ignite Hub and Preview now check internal and external memory against the connected device's separate limits.

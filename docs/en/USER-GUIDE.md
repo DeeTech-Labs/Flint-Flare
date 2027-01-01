@@ -16,6 +16,11 @@ through the shown trusted USB path. Cancel mismatches/no trusted path. A board m
 physical confirmation button. Select transport explicitly; OS 'paired' is not Core connection.
 Disabled device Bluetooth needs USB to enable again. Re-pairing cannot fix a contract mismatch.
 
+On Linux, a scan runs for 12 seconds once started. Select the watch and click
+`BLE` as soon as it appears. If the scan fails to start, check that Bluetooth is
+enabled on the computer. The system discovery indicator may stay active while
+other applications are scanning.
+
 ## Packages and permissions
 
 Installation in Hub and Studio waits for device information. Use Refresh in Hub if the

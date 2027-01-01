@@ -17,7 +17,7 @@ public:
     ~BleTransport() override { close(); }
     static bool isCandidate(const QBluetoothDeviceInfo& info);
     QVariantList devices() const;
-    bool scanning() const { return m_discovery && m_discovery->isActive(); }
+    bool scanning() const;
     bool active() const { return m_controller != nullptr; }
     bool ready() const { return m_ready; }
     QString pairingCode() const { return m_pairingAgent.confirmation(); }
@@ -36,7 +36,10 @@ signals:
     void scanError(const QString& message);
     void error(const QString& message);
 private:
+    void rememberDevice(const QBluetoothDeviceInfo &info);
+#ifndef FLINT_BLUEZ_DBUS
     void ensureDiscovery();
+#endif
     void discoverService();
     void subscribe();
     void writeNext();
@@ -45,9 +48,12 @@ private:
     friend struct BleTransportTestAccess;
     void acknowledgeWrite();
     QTimer m_writeAck;
-    BluezDiscoverySession m_bluezDiscovery;
     BluezPairingAgent m_pairingAgent;
+#ifdef FLINT_BLUEZ_DBUS
+    BluezDiscoverySession m_bluezDiscovery;
+#else
     QBluetoothDeviceDiscoveryAgent* m_discovery = nullptr;
+#endif
     QList<QBluetoothDeviceInfo> m_devices;
     QBluetoothLocalDevice* m_pairer = nullptr;
     QLowEnergyController* m_controller = nullptr;
