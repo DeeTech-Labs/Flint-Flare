@@ -26,7 +26,7 @@ public:
 
 signals:
     void confirmationChanged();
-    void paired();
+    void paired(const std::shared_ptr<BluezBus> &bus, bool ownsLink);
     void failed();
 
 public slots:
@@ -84,5 +84,6 @@ private:
     QString m_confirmation;
     QDBusMessage m_pending;
     bool m_accepted = false;
+    bool m_openedLink = false;
 };
 #endif

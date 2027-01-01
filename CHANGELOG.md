@@ -50,6 +50,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+- Keep Linux GATT connection, service discovery, subscription and writes asynchronous. Cancelling discards delayed replies and releases the Flare subscription without closing a pre-existing connection.
 - Pair asynchronously with BlueZ on Linux. New pairings require explicit six-digit confirmation and a verified paired state. Cancelling a request discards its pending code and late replies.
 - Keep Linux Bluetooth discovery responsive while BlueZ is slow. Cancelling or restarting a scan releases only that scan's session. Disconnect requests and pairing agent removal no longer wait for a BlueZ reply.
 - Close a stalled Bluetooth session if a fragment write goes unconfirmed, even when the watch has already replied.

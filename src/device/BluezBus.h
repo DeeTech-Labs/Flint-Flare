@@ -13,7 +13,6 @@
 struct BluezBus {
     QString name = "flare-bluez-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
     QDBusConnection connection = QDBusConnection::connectToBus(QDBusConnection::SystemBus, name);
-    QDBusConnection peer = QDBusConnection::systemBus();
 
     ~BluezBus() {
         QDBusConnection::disconnectFromBus(name);

@@ -96,13 +96,17 @@ void BluezPairingAgent::checked(const QDBusMessage &message) {
         properties.value("Blocked").toBool())
         return fail();
     if (pairedState.toBool()) {
+        // Keep the verified private sender alive for GATT after revoking the agent.
+        const auto bus = m_bus;
         stop();
-        emit paired();
+        emit paired(bus, m_openedLink);
         return;
     }
     if (m_phase != Phase::Checking ||
         !m_bus->connection.registerObject(m_path, this, QDBusConnection::ExportScriptableSlots))
         return fail();
+    // Pair can connect the device as a side effect. Do not claim an existing link.
+    m_openedLink = !properties.value("Connected", true).toBool();
     m_phase = Phase::Registering;
     auto registration =
         QDBusMessage::createMethodCall(m_owner, "/org/bluez", manager, "RegisterAgent");
