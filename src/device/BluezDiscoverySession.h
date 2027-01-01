@@ -1,16 +1,39 @@
 #pragma once
-#include <QString>
-#include <QBluetoothAddress>
+#ifdef FLINT_BLUEZ_DBUS
+#include <QBluetoothDeviceInfo>
+#include <QDBusConnection>
+#include <QObject>
+#include <optional>
 
-// Own a BlueZ discovery reference even if another client is already scanning.
-// Other platforms use Qt's native discovery lifecycle.
-class BluezDiscoverySession {
+class BluezScan;
+
+// A separate D-Bus caller owns each scan. Retired callers cannot release a newer scan.
+class BluezDiscoverySession : public QObject {
+    Q_OBJECT
 public:
-    ~BluezDiscoverySession() { stop(); }
+    ~BluezDiscoverySession() override;
     void start();
     void stop();
-    bool disconnectPeer(const QBluetoothAddress& address);
+    bool scanning() const {
+        return m_scan != nullptr;
+    }
+    QString owner() const {
+        return m_owner;
+    }
+    QString adapterPath() const {
+        return m_adapterPath;
+    }
+    void disconnectPeer(const QBluetoothAddress &address);
+
+signals:
+    void discovered(const QBluetoothDeviceInfo &device);
+    void finished();
+    void failed();
+
 private:
-    QString m_adapterPath;
-    bool m_started = false;
+    friend class BluezScan;
+    BluezScan *m_scan = nullptr;
+    std::optional<QDBusConnection> m_peerBus;
+    QString m_owner, m_adapterPath;
 };
+#endif

@@ -32,3 +32,36 @@ With `CapSessionClose`, USB shutdown sends `session_close` and asynchronously wa
 The watch Bluetooth policy is exposed only with `CapBlePolicy`. Flare reads it at handshake, displays confirmed settings and blocks duplicate writes until a reply. Errors preserve the displayed policy. Re-enabling a disabled radio requires USB. Companion consent and Ignite Hub never change this setting.
 
 Disconnect cancels resumable install verification only before publication starts. Beyond that boundary the SDK completes durable publication and discards the old session reply. After reconnect Hub refreshes the catalog; losing the connection/ACK does not prove installation cancellation. Wire method/request ID and the 45-second timeout are unchanged.
+
+## Bluetooth discovery on Linux
+
+When you select Scan Bluetooth, Flare requests a BLE scan on the default
+BlueZ adapter. It collects results for 12 seconds after a successful start.
+If the scan fails, check that Bluetooth is enabled and try again.
+Flare opens a separate D-Bus connection for each scan. Ending a scan
+releases only its own session, so the system discovery indicator can
+stay active while another client scans.
+
+Discovery, BLE filtering and stop requests run asynchronously. Cancellation
+immediately excludes results from the old session. If BlueZ acknowledges
+a start late, Flare sends a stop from the same caller. The private connection
+closes on timeout. Device disconnect and agent removal are queued without
+waiting for acknowledgement. Delivery of the disconnect request during
+application exit is best effort.
+
+## Bluetooth pairing on Linux
+
+Selecting a device and pressing BLE starts a separate asynchronous D-Bus
+session. Flare checks that the BlueZ owner, adapter and device address match
+the scan. If BlueZ already reports `Paired`, Flare proceeds to GATT.
+Otherwise the same private client registers a `DisplayYesNo` agent and
+requests `Device1.Pair`. The agent accepts a numeric challenge only from
+that BlueZ owner for the selected device. The user must compare the code
+over trusted USB and explicitly accept it within 25 seconds. Flare checks
+`Paired` again after a successful reply before creating the Qt GATT controller.
+
+Cancelling rejects a pending challenge and closes the private client.
+Late replies cannot open a new connection. Flare does not remove an existing
+bond or set `Trusted`. The overall connection deadline remains 30 seconds.
+Subsequent GATT operations use Qt Bluetooth. Other operating systems keep
+their existing Qt Bluetooth workflow.

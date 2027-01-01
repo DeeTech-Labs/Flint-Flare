@@ -66,6 +66,21 @@ qt_add_resources(flint_flare fonts PREFIX "/fonts" BASE "${CMAKE_CURRENT_SOURCE_
 file(GLOB_RECURSE FLINT_TRANSLATIONS CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" translations/*.json)
 qt_add_resources(flint_flare translations PREFIX "/" FILES ${FLINT_TRANSLATIONS})
 qt_add_shaders(flint_flare atmosphere PREFIX "/shaders" BASE "${CMAKE_CURRENT_SOURCE_DIR}/shaders" FILES shaders/atmosphere.frag shaders/accent.frag)
+if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_program(DBUS_DAEMON dbus-daemon REQUIRED)
+    qt_add_executable(bluez_discovery_tests
+        tests/bluez_discovery.cpp
+        src/device/BleTransport.cpp src/device/BleTransport.h
+        src/device/BluezDiscoverySession.cpp src/device/BluezDiscoverySession.h
+        src/device/BluezPairingAgent.cpp src/device/BluezPairingAgent.h)
+    target_include_directories(bluez_discovery_tests PRIVATE src)
+    target_compile_definitions(bluez_discovery_tests PRIVATE FLINT_BLUEZ_DBUS)
+    target_link_libraries(bluez_discovery_tests PRIVATE Qt6::Bluetooth Qt6::DBus)
+    add_test(NAME bluez_discovery COMMAND bluez_discovery_tests "${DBUS_DAEMON}")
+    add_test(NAME bluez_pairing COMMAND bluez_discovery_tests "${DBUS_DAEMON}" pairing)
+    set_tests_properties(bluez_discovery bluez_pairing PROPERTIES TIMEOUT 35)
+endif()
+
 if(BUILD_TESTING)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     set(FLINT_BUDGET_PACKAGE "${CMAKE_CURRENT_BINARY_DIR}/memory-budget.ignit")

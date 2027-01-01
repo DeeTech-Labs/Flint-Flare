@@ -1,5 +1,6 @@
 #include "BleTransport.h"
 #include <QLowEnergyDescriptor>
+#include <utility>
 
 namespace {
 const QBluetoothUuid serviceUuid(QStringLiteral("e7f10001-7a1e-4b5c-9d2f-46544c494e54"));
@@ -11,7 +12,12 @@ QString key(const QBluetoothDeviceInfo& device) {
 }
 BleTransport::BleTransport(QObject* parent) : QObject(parent) {
 #ifdef FLINT_BLUEZ_DBUS
-    connect(&m_pairingAgent, &BluezPairingAgent::confirmationChanged, this, &BleTransport::pairingCodeChanged);
+    connect(&m_bluezDiscovery, &BluezDiscoverySession::discovered, this, &BleTransport::rememberDevice);
+    connect(&m_bluezDiscovery, &BluezDiscoverySession::finished, this, &BleTransport::devicesChanged);
+    connect(&m_bluezDiscovery, &BluezDiscoverySession::failed, this, [this] {
+        emit devicesChanged();
+        emit scanError(tr("Bluetooth scan failed. Check that Bluetooth is on and try again."));
+    });
 #endif
 
     // An application reply can arrive before the final characteristicWritten signal.
@@ -23,32 +29,74 @@ BleTransport::BleTransport(QObject* parent) : QObject(parent) {
     });
     m_timeout.setSingleShot(true);
     m_timeout.setInterval(30000);
-    connect(&m_timeout, &QTimer::timeout, this, [this] { emit error(tr("Bluetooth connection timed out.")); });
+    connect(&m_timeout, &QTimer::timeout, this, [this] {
+#ifdef FLINT_BLUEZ_DBUS
+        if (m_pairingAgent) {
+            const auto generation = m_generation;
+            close();
+            if (m_generation != generation + 1) return;
+        }
+#endif
+        emit error(tr("Bluetooth connection timed out."));
+    });
 }
+bool BleTransport::active() const {
+#ifdef FLINT_BLUEZ_DBUS
+    if (m_pairingAgent) return true;
+#endif
+    return m_controller != nullptr;
+}
+
+QString BleTransport::pairingCode() const {
+#ifdef FLINT_BLUEZ_DBUS
+    if (m_pairingAgent) return m_pairingAgent->confirmation();
+#endif
+    return {};
+}
+
+void BleTransport::confirmPairing(bool accepted) {
+#ifdef FLINT_BLUEZ_DBUS
+    if (m_pairingAgent) m_pairingAgent->confirm(accepted);
+#else
+    Q_UNUSED(accepted);
+#endif
+}
+
+bool BleTransport::scanning() const {
+#ifdef FLINT_BLUEZ_DBUS
+    return m_bluezDiscovery.scanning();
+#else
+    return m_discovery && m_discovery->isActive();
+#endif
+}
+
+void BleTransport::rememberDevice(const QBluetoothDeviceInfo &info) {
+    if (!isCandidate(info)) return;
+    for (auto& device : m_devices) {
+        if (key(device) == key(info)) { device = info; emit devicesChanged(); return; }
+    }
+    m_devices.append(info);
+    emit devicesChanged();
+}
+
+#ifndef FLINT_BLUEZ_DBUS
 void BleTransport::ensureDiscovery() {
     if (m_discovery) return;
     m_discovery = new QBluetoothDeviceDiscoveryAgent(this);
     m_discovery->setLowEnergyDiscoveryTimeout(12000);
-    const auto rememberDevice = [this](const QBluetoothDeviceInfo& info) {
-        if (!isCandidate(info)) return;
-        for (auto& device : m_devices) {
-            if (key(device) == key(info)) { device = info; emit devicesChanged(); return; }
-        }
-        m_devices.append(info);
-        emit devicesChanged();
-    };
-    connect(m_discovery, &QBluetoothDeviceDiscoveryAgent::deviceDiscovered, this, rememberDevice);
+    connect(m_discovery, &QBluetoothDeviceDiscoveryAgent::deviceDiscovered, this, &BleTransport::rememberDevice);
     connect(m_discovery, &QBluetoothDeviceDiscoveryAgent::deviceUpdated, this,
-            [rememberDevice](const QBluetoothDeviceInfo& info, QBluetoothDeviceInfo::Fields) { rememberDevice(info); });
-    connect(m_discovery, &QBluetoothDeviceDiscoveryAgent::finished, this, [this,rememberDevice] {
+            [this](const QBluetoothDeviceInfo& info, QBluetoothDeviceInfo::Fields) { rememberDevice(info); });
+    connect(m_discovery, &QBluetoothDeviceDiscoveryAgent::finished, this, [this] {
         for (const auto& device : m_discovery->discoveredDevices()) rememberDevice(device);
-        m_bluezDiscovery.stop();
         emit devicesChanged();
     });
-    connect(m_discovery, &QBluetoothDeviceDiscoveryAgent::canceled, this, [this] { m_bluezDiscovery.stop(); emit devicesChanged(); });
+    connect(m_discovery, &QBluetoothDeviceDiscoveryAgent::canceled, this, &BleTransport::devicesChanged);
     connect(m_discovery, &QBluetoothDeviceDiscoveryAgent::errorOccurred, this,
-            [this] { m_bluezDiscovery.stop(); emit devicesChanged(); emit scanError(m_discovery->errorString()); });
+            [this] { emit devicesChanged(); emit scanError(m_discovery->errorString()); });
 }
+#endif
+
 bool BleTransport::isCandidate(const QBluetoothDeviceInfo& info) {
     const auto services = info.serviceUuids();
     // BlueZ may deliver the scan-response name before its service UUID list.
@@ -65,53 +113,66 @@ QVariantList BleTransport::devices() const {
 }
 void BleTransport::scan() {
     if (active() || scanning()) return;
-    ensureDiscovery();
     m_devices.clear();
+#ifdef FLINT_BLUEZ_DBUS
     m_bluezDiscovery.start();
+#else
+    ensureDiscovery();
     m_discovery->start(QBluetoothDeviceDiscoveryAgent::LowEnergyMethod);
+#endif
     emit devicesChanged();
 }
 void BleTransport::open(const QString& id) {
+    // Closing a pending code dialog can synchronously trigger another request.
+    const auto nextGeneration = m_generation + 1;
     close();
-    const auto generation = m_generation;
+    if (m_generation != nextGeneration) return;
     for (const auto& device : m_devices) {
         if (key(device) != id) continue;
-        if (m_discovery) m_discovery->stop();
-        m_controller = QLowEnergyController::createCentral(device, this);
-#ifdef Q_OS_LINUX
-        // FlinT firmware advertises its public ESP32 identity (privacy disabled).
-        // Without CAP_NET_ADMIN, Qt cannot infer this and defaults to RandomAddress.
-        m_controller->setRemoteAddressType(QLowEnergyController::PublicAddress);
-#endif
-        connect(m_controller, &QLowEnergyController::connected, this, [this,generation] { if (generation == m_generation && m_controller) m_controller->discoverServices(); });
-        connect(m_controller, &QLowEnergyController::discoveryFinished, this, [this,generation] { if (generation == m_generation && m_controller) discoverService(); });
-        connect(m_controller, &QLowEnergyController::disconnected, this, [this,generation] { if (generation == m_generation) emit error(tr("Bluetooth device disconnected.")); });
-        connect(m_controller, &QLowEnergyController::errorOccurred, this, [this,generation] { if (generation == m_generation && m_controller) emit error(m_controller->errorString()); });
         m_timeout.start();
-#ifdef Q_OS_LINUX
-        // BlueZ needs an explicit pairing request/agent before encrypted GATT access.
-        if (!m_pairingAgent.start(device.address())) {
-            emit error(tr("Bluetooth pairing failed. Accept the system pairing request and try again.")); return;
-        }
-        m_pairer = new QBluetoothLocalDevice(this);
-        connect(m_pairer,&QBluetoothLocalDevice::pairingFinished,this,
-                [this,generation,address=device.address()](const QBluetoothAddress& peer,QBluetoothLocalDevice::Pairing pairing) {
-            if (generation != m_generation || peer != address || !m_controller) return;
-            if (pairing == QBluetoothLocalDevice::Paired || pairing == QBluetoothLocalDevice::AuthorizedPaired)
-                m_controller->connectToDevice();
+#ifdef FLINT_BLUEZ_DBUS
+        const auto generation = m_generation;
+        auto *agent = new BluezPairingAgent(m_bluezDiscovery.owner(),
+            m_bluezDiscovery.adapterPath(), device.address(), this);
+        m_pairingAgent = agent;
+        connect(agent, &BluezPairingAgent::confirmationChanged, this, &BleTransport::pairingCodeChanged);
+        connect(agent, &BluezPairingAgent::paired, this, [this, agent, generation, device] {
+            if (generation != m_generation || agent != m_pairingAgent) return;
+            m_pairingAgent = nullptr;
+            agent->deleteLater();
+            connectGatt(device);
         });
-        connect(m_pairer,&QBluetoothLocalDevice::errorOccurred,this,[this,generation](QBluetoothLocalDevice::Error) {
-            if (generation != m_generation) return;
-            emit error(tr("Bluetooth pairing failed. Accept the system pairing request and try again."));
+        connect(agent, &BluezPairingAgent::failed, this, [this, agent, generation] {
+            if (generation != m_generation || agent != m_pairingAgent) return;
+            m_pairingAgent = nullptr;
+            agent->deleteLater();
+            m_timeout.stop();
+            emit error(tr("Bluetooth pairing failed. Try again and verify the codes over USB."));
         });
-        m_pairer->requestPairing(device.address(),QBluetoothLocalDevice::Paired);
+        agent->start();
 #else
-        m_controller->connectToDevice();
+        connectGatt(device);
 #endif
         return;
     }
     emit error(tr("Scan again and select a FlinT Bluetooth device."));
 }
+
+void BleTransport::connectGatt(const QBluetoothDeviceInfo &device) {
+    const auto generation = m_generation;
+    m_controller = QLowEnergyController::createCentral(device, this);
+#ifdef Q_OS_LINUX
+    // FlinT firmware advertises its public ESP32 identity (privacy disabled).
+    // Without CAP_NET_ADMIN, Qt cannot infer this and defaults to RandomAddress.
+    m_controller->setRemoteAddressType(QLowEnergyController::PublicAddress);
+#endif
+    connect(m_controller, &QLowEnergyController::connected, this, [this,generation] { if (generation == m_generation && m_controller) m_controller->discoverServices(); });
+    connect(m_controller, &QLowEnergyController::discoveryFinished, this, [this,generation] { if (generation == m_generation && m_controller) discoverService(); });
+    connect(m_controller, &QLowEnergyController::disconnected, this, [this,generation] { if (generation == m_generation) emit error(tr("Bluetooth device disconnected.")); });
+    connect(m_controller, &QLowEnergyController::errorOccurred, this, [this,generation] { if (generation == m_generation && m_controller) emit error(m_controller->errorString()); });
+    m_controller->connectToDevice();
+}
+
 void BleTransport::discoverService() {
     const auto generation = m_generation;
     m_service = m_controller->createServiceObject(serviceUuid, this);
@@ -176,12 +237,14 @@ void BleTransport::close() {
     ++m_generation;
     m_outgoing.clear();
     m_writeAck.stop();
-    if (m_discovery) m_discovery->stop();
     m_timeout.stop();
+#ifdef FLINT_BLUEZ_DBUS
     m_bluezDiscovery.stop();
+#else
+    if (m_discovery) m_discovery->stop();
+#endif
     m_ready = false;
-    if (m_pairer) { m_pairer->disconnect(this); m_pairer->deleteLater(); m_pairer = nullptr; }
-    m_pairingAgent.stop();
+
     if (m_service) { m_service->disconnect(this); m_service->deleteLater(); m_service = nullptr; }
     if (m_controller) {
         auto* controller = m_controller;
@@ -189,11 +252,21 @@ void BleTransport::close() {
         controller->disconnect(this);
         connect(controller,&QLowEnergyController::disconnected,controller,&QObject::deleteLater);
         controller->disconnectFromDevice();
-        // Flush Linux's disconnect before application shutdown can discard the
-        // asynchronous Qt request and leave the one-central peripheral occupied.
+#ifdef FLINT_BLUEZ_DBUS
+        // Best effort during shutdown. Never wait for BlueZ to acknowledge the request.
         m_bluezDiscovery.disconnectPeer(controller->remoteAddress());
+#endif
         if (controller->state() == QLowEnergyController::UnconnectedState) controller->deleteLater();
         else QTimer::singleShot(3000,controller,&QObject::deleteLater);
     }
     m_rx = {}; m_tx = {};
+#ifdef FLINT_BLUEZ_DBUS
+    if (auto *agent = std::exchange(m_pairingAgent, nullptr)) {
+        const bool pending = !agent->confirmation().isEmpty();
+        agent->disconnect(this);
+        agent->deleteLater();
+        agent->stop();
+        if (pending) emit pairingCodeChanged();
+    }
+#endif
 }
