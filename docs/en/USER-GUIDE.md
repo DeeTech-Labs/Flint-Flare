@@ -70,8 +70,19 @@ Simulator disconnect destroys its virtual device/session storage; a new Simulato
 
 Diagnostics → Sensors catalog is metadata only. Explicitly start bounded diagnostic sampling;
 Stop, closing page/window and disconnect end its lease/demand. This session consent is separate
-from app grants; raw IMU ODR does not stream over BLE by default. My watch → Watch settings
-provides time sync, UTC offset minutes, Bluetooth and available outputs. ALS/brightness/mute
+from app grants; raw IMU ODR does not stream over BLE by default.
+### Time and time zone
+
+Open My watch → Watch settings → Time and time zone to compare the computer’s current offset with the last offset confirmed by the watch.
+
+- Manual mode is the default. Enter a signed offset such as `+05:45`, `-03:30` or `+00:00` for UTC and select **Apply to watch**. Valid offsets run from −12:00 through +14:00 in one-minute steps. Flare reads each watch’s own setting on reconnect.
+- Turn on **Follow this computer’s time zone** to update every watch connected to this computer. Flare remembers this choice and checks the computer’s offset on connection and every 30 seconds while connected, including daylight saving transitions. Turning the switch off leaves the last offset in place.
+
+The watch receives only an offset in minutes. When offline it keeps that offset through zone and daylight saving changes until it reconnects. If confirmation fails, check the connection and retry. **Sync time** sets UTC separately and preserves a manual offset. The Flare setting to synchronize UTC automatically on connection is independent of the time zone mode.
+
+### Other settings
+
+Watch settings also provides Bluetooth and available outputs. ALS/brightness/mute
 require configured hardware; not_supported cannot be fixed with a grant. RTC may report partial
 Core success/RTC failure. Unknown battery is not 0% or charging.
 PC CPU/RAM requires app companion.pc.metrics grant with exact cpu,ram scope, local Flare policy

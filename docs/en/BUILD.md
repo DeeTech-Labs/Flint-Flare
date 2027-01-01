@@ -2,6 +2,8 @@
 
 [Index](INDEX.md) · [Canonical Russian](../ru/BUILD.md) · [Use](USER-GUIDE.md) · [Development](DEVELOPMENT.md)
 
+With `BUILD_TESTING` enabled, install Qt Test. The `timezone_sessions` test checks zone and daylight saving changes in the simulator. The `--smoke --capture` output includes `.zone.png` and `.zone-narrow.png` views of manual and follow modes.
+
 Git, CMake3.21+, C/C++20, Qt6.5+ Quick/Controls/Dialogs, SerialPort, Bluetooth, Widgets,
 ShaderTools and Linux QtDBus development modules are required. Use one matching Qt/compiler/
 architecture kit, never Qt MinGW with MSVC. CI config uses Qt6.10.2 on Linux/macOS/Windows;

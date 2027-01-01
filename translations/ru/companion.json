@@ -118,7 +118,7 @@
             "Flare settings": "Настройки приложения",
             "Keep running in the system tray": "Продолжать работу в системном трее",
             "With tray mode enabled, closing the window keeps connections and companion tools running. Quit from the tray to stop.": "В режиме трея закрытие окна сохраняет подключение и работу Companion. Для завершения выберите «Выйти» в трее.",
-            "Synchronize time automatically on connection": "Синхронизировать время при подключении",
+            "Synchronize UTC automatically on connection": "Синхронизировать время UTC при подключении",
             "Developer mode": "Режим разработчика",
             "Interface animations": "Анимации интерфейса",
             "Try the interface without hardware. Simulator data stays separate from real device captures.": "Попробуйте интерфейс без устройства. Данные симулятора не смешиваются с данными часов.",

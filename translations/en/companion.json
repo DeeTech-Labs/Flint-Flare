@@ -118,7 +118,7 @@
             "Flare settings": "Flare settings",
             "Keep running in the system tray": "Keep running in the system tray",
             "With tray mode enabled, closing the window keeps connections and companion tools running. Quit from the tray to stop.": "With tray mode enabled, closing the window keeps connections and companion tools running. Quit from the tray to stop.",
-            "Synchronize time automatically on connection": "Synchronize time automatically on connection",
+            "Synchronize UTC automatically on connection": "Synchronize UTC automatically on connection",
             "Developer mode": "Developer mode",
             "Interface animations": "Interface animations",
             "Try the interface without hardware. Simulator data stays separate from real device captures.": "Try the interface without hardware. Simulator data stays separate from real device captures.",
