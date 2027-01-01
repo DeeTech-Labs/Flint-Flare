@@ -148,8 +148,12 @@ int main(int argc, char **argv) {
                     return nullptr;
                 };
                 auto *action = findAction(findAction, window->contentItem());
-                if (!action)
+                // The catalog can arrive before the asynchronous package card is ready.
+                // Its Loader does not emit another hub signal when the action appears.
+                if (!action) {
+                    steps.afterFrame();
                     return;
+                }
                 if (!action->isEnabled() || !QMetaObject::invokeMethod(action, "clicked") ||
                     window->property("section").toInt() != 4 || hub.busy()) {
                     fprintf(stderr, "Hub service action did not open Diagnostics\n");
@@ -201,6 +205,10 @@ int main(int argc, char **argv) {
                 steps.afterFrame();
                 return;
             case 5:
+                if (steps.loadingItems()) {
+                    steps.afterFrame();
+                    return;
+                }
                 if (!steps.capture())
                     return;
                 state->phase = 6;
@@ -211,6 +219,10 @@ int main(int argc, char **argv) {
                 steps.afterFrame();
                 return;
             case 6:
+                if (steps.loadingItems()) {
+                    steps.afterFrame();
+                    return;
+                }
                 if (!steps.capture(".narrow.png"))
                     return;
                 if (!steps.finish(0))
@@ -250,6 +262,7 @@ int main(int argc, char **argv) {
             int phase = 0;
             int page = 0;
             int zoneStep = 0;
+            bool checkingHub = false;
             double motionPhase = 0;
         };
         const auto state = std::make_shared<OfflineState>();
@@ -362,7 +375,7 @@ int main(int argc, char **argv) {
                 return;
             case 8: {
                 auto *pages = window->findChild<QQuickItem *>("pageStack");
-                const int expectedPage = (state->page - 1) % 7;
+                const int expectedPage = state->checkingHub ? 2 : (state->page - 1) % 7;
                 auto *current =
                     pages ? pages->property("currentItem").value<QQuickItem *>() : nullptr;
                 if (!current || pages->property("count").toInt() != 7 ||
@@ -377,7 +390,11 @@ int main(int argc, char **argv) {
                     steps.afterFrame();
                     return;
                 }
-                if (state->page == 1 || state->page == 8) {
+                if (expectedPage == 2 && steps.loadingItems()) {
+                    steps.afterFrame();
+                    return;
+                }
+                if (!state->checkingHub && (state->page == 1 || state->page == 8)) {
                     auto *card = window->findChild<QQuickItem *>("overviewPreview");
                     auto *caption = card ? card->findChild<QQuickItem *>("previewStatus") : nullptr;
                     auto *back = window->findChild<QObject *>("backButton");
@@ -434,7 +451,13 @@ int main(int argc, char **argv) {
                         steps.finish(15);
                         return;
                     }
+                    // The Hub action starts loading the package cards. Keep its page
+                    // active until the card loaders finish before moving to My watch.
+                    state->checkingHub = true;
+                    steps.afterFrame();
+                    return;
                 }
+                state->checkingHub = false;
                 if (!window->findChild<QObject *>("watchDetails") ||
                     window->findChild<QObject *>("watchEmptyState")) {
                     fprintf(stderr, "Connected watch information is missing\n");
@@ -576,6 +599,11 @@ int main(int argc, char **argv) {
             case 12: {
                 if (!client.timeSynced() || watchTimeZone.busy())
                     return;
+                // Reconnecting on Overview also prepares the adjacent watch page.
+                if (steps.loadingItems() || !window->findChild<QObject *>("watchDetails")) {
+                    steps.afterFrame();
+                    return;
+                }
                 if (!watchTimeZone.followComputer() || watchTimeZone.watchOffset().isEmpty() ||
                     watchTimeZone.watchOffset() != watchTimeZone.computerOffset()) {
                     fprintf(stderr, "Incorrect time zone after reconnect\n");
