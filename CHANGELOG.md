@@ -57,6 +57,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+- Show devices that BlueZ adds while Flare is reading the initial discovery list on Linux. Apply additions, removals and property updates in order before showing the results.
 - Hide direct launch actions for internal factory screens in Ignite Hub while keeping the launcher, package details and all user components available. Remove obsolete USB auto-connect and serial-monitor pairing hints from both translation catalogs.
 - Defer hidden Ignite Hub cards and watch details during connection and pairing. Load cards asynchronously when the user opens the catalog.
 - Show Use as clock only for watch faces that declare the clock role, even in mixed packages. Other faces remain available to open once.
