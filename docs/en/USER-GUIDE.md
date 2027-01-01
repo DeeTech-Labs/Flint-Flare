@@ -78,7 +78,7 @@ Open My watch → Watch settings → Time and time zone to compare the computer�
 - Manual mode is the default. Enter a signed offset such as `+05:45`, `-03:30` or `+00:00` for UTC and select **Apply to watch**. Valid offsets run from −12:00 through +14:00 in one-minute steps. Flare reads each watch’s own setting on reconnect.
 - Turn on **Follow this computer’s time zone** to update every watch connected to this computer. Flare remembers this choice and checks the computer’s offset on connection and every 30 seconds while connected, including daylight saving transitions. Turning the switch off leaves the last offset in place.
 
-The watch receives only an offset in minutes. When offline it keeps that offset through zone and daylight saving changes until it reconnects. If confirmation fails, check the connection and retry. **Sync time** sets UTC separately and preserves a manual offset. The Flare setting to synchronize UTC automatically on connection is independent of the time zone mode.
+The watch receives only an offset in minutes. When offline it keeps that offset through zone and daylight saving changes until it reconnects. Automatic UTC sync on connection has a separate switch in Flare settings. When following the computer, Flare confirms the watch offset before sending UTC automatically. If confirmation fails or times out, Flare skips automatic sync. Select **Retry**, check that the offsets match, then select **Sync time**. Manual UTC sync remains available after an error, so verify the offset first to keep alarms on the intended local time. UTC sync preserves a manually chosen offset.
 
 ### Other settings
 
