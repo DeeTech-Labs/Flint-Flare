@@ -47,20 +47,29 @@ reselect the watch.
 
 ## Simulator controls
 
-Choose **Start simulator** on the connection screen and open **Overview → Watch screen**. Tap or drag the preview with a finger or mouse. Swipe left on the watch face to open Apps, or hold it for 600 ms to choose a face. Swipe down from the top for quick settings. Tap a launcher row to open it. Swipe up from the bottom edge to return to the watch face.
+Choose **Start simulator** on the connection screen and open **Overview → Watch screen**. Tap or drag the preview with a finger or mouse. Swipe left on the watch face to open Apps, or hold it for 600 ms to choose a face. On a scripted watch face, hold the right edge. Swipe down from the top for quick settings. The Apps list shows four rows at a time. Start scrolling above the bottom 8 pixels. Tap a row to open an app. Swipe up from the bottom edge to return to the watch face.
 
 In button-only apps such as Counter, a click simulates a button press and release. Space and Enter also act as the button. Up, Down and the mouse wheel send rotation events. A connected watch preview only displays the screen.
+
+### Events
+
+The Lua-enabled Spark factory menu has six entries. Look for Alarms, Countdown, Events, Services, Settings and Watch faces. Their order can vary. You can try the calendar in the simulator.
+
+1. On the watch screen, open **Apps → Events** with the notebook icon. If you see **Set time first**, click **Sync time** in **Overview**.
+2. Select a date, tap **+ Add event** and set the time. To edit the title, tap it, enter the text and tap **Done**. Tap **Save**.
+3. Reopen the date and check the entry. In Ignite Hub, the Events package (`system.calendar`) offers **Open main**. Open its other screens from within the calendar.
+
+Disconnecting removes simulator entries. [Events](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/SYSTEM-CALENDAR.md) stay local to the simulator and have no alerts. Use **Alarms** for an audible reminder.
 
 ## Packages and permissions
 
 Installation in Hub and Studio waits for device information. Use Refresh in Hub if the
 information is missing. Internal and external memory limits apply independently.
 
-In **Ignite Hub → Installed applications**, select **Install Ignite** and choose the `.ignit` file. Compile the project JSON in the Ignite Studio panel on this tab or with the
-[SDK CLI](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/APP-QUICKSTART.md).
-Choose a separate `.ignit` output file. Studio rejects attempts to overwrite the project JSON
-or its input files. After switching projects, successfully build the newly selected project
-before using `Install build`.
+Open **Ignite Hub → Installed applications**. For a ready-made package, select **Install Ignite** and choose the `.ignit` file.
+
+To build from source, click **Choose project** in the Ignite Studio panel on this tab, open `project.json` and click **Build Ignite**. Choose a separate `.ignit` file. Studio protects the project JSON and its inputs from overwrites. After a successful build, click **Install build**. If you switch projects, build the new project first. You can also build with the [SDK CLI](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/APP-QUICKSTART.md).
+
 Wait for the installation confirmation after the transfer reaches 100%. If the connection drops,
 refresh the catalog after reconnecting. The watch may have installed the package before the reply was lost.
 
@@ -89,14 +98,13 @@ values cannot be recalled. [SDK access rules](https://github.com/DeeTech-Labs/Fl
 Select Manage service on the package card or open Diagnostics → Background services.
 Opening the panel neither starts a service nor grants access. The panel shows each
 component, instance, state and reason reported by Core.
-Explicitly allow app.background.execute; Start never grants it. Grant sensors separately in
-Ignite Hub, then Start. Denials can be permission/model/energy/memory/quota faults.
-Pause cancels demand/timers, Resume continues; Stop frees the instance; Revoke execution
-stops and prevents restart. For boot startup separately grant app.background.autostart and
-enable Start this service automatically. Execution grant, autostart grant and preference are
-all required, off by default.
 
-Closing application UI, Diagnostics, Watch screen or Flare is not Stop on the physical device.
+1. Click **Allow execution…** and confirm **Background execution** (`app.background.execute`). Grant sensor access separately in Ignite Hub.
+2. Click **Start** and wait for **Running**. If the service fails, check its reason and error code.
+3. **Pause** suspends timers and releases sensor requests. Click **Resume** to continue. **Stop** releases the instance. **Revoke execution** also prevents a restart.
+4. Click **Allow automatic start permission…** (`app.background.autostart`), confirm and enable **Start this service automatically**. Both permissions and the switch are required. All three are off by default.
+
+Closing the app, Diagnostics, Watch screen or Flare leaves the service running on a physical watch.
 Disconnect ends monitoring, not persistent execution. Manual pause is not automatically resumed;
 energy pause follows Core policy. Faulted instances need explicit restart after fixing cause.
 Failed crash-latch persistence can leave old boot preference after reboot. Host tests do not
@@ -106,9 +114,8 @@ Disconnecting the simulator removes its virtual device and temporary storage. St
 
 ## Sensors/settings
 
-Diagnostics → Sensors catalog is metadata only. Explicitly start bounded diagnostic sampling;
-Stop, closing page/window and disconnect end its lease/demand. This session consent is separate
-from app grants; raw IMU ODR does not stream over BLE by default.
+Open **Diagnostics → Sensors**, select a source and click **Start diagnostics**. The sample rate and session duration are limited. **Stop diagnostics**, closing the page or window, or disconnecting ends the request. This session consent is separate from app grants. BLE does not stream raw IMU samples at the sensor rate by default.
+
 ### Time and time zone
 
 Open My watch → Watch settings → Time and time zone to compare the computer’s current offset with the last offset confirmed by the watch.

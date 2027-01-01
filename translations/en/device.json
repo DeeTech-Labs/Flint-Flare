@@ -41,10 +41,6 @@
             "Russian": "Russian",
             "Time format": "Time format",
             "Clock language": "Clock language"
-        },
-        "ConnectionCard": {
-            "Connect automatically": "Connect automatically",
-            "Spark connects automatically over USB. For other adapters, select a port manually. Close other serial monitors and sync assistants.": "Spark connects automatically over USB. For other adapters, select a port manually. Close other serial monitors and sync assistants."
         }
     }
 }

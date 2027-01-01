@@ -32,6 +32,16 @@ during the Companion handshake. Update Flare and the firmware together so both u
 
 Generated registries/factory/examples live under build/.../platform/generated, not source snapshots.
 
+### Compare the Spark factory packages
+
+CMake generates 14 packages for this SDK revision, including `calendar.ignit` (Events). Flare embeds them under `:/factory`. To compare with an independent OS build, use the same SDK commit in both checkouts. From the Flare root, replace `../flint_os/build/events` with the actual firmware build directory.
+
+```sh
+python platform/tools/compare_factory.py ../flint_os/build/events/generated/sdk/factory build/docs-flare/platform/generated/factory
+```
+
+Expect `matched=14 errors=0`. This checks package integrity, names and bytes. The `preview_application_api` test checks which factory screens can open in Ignite Hub.
+
 ## Linux Bluetooth and Flare UI tests
 
 With `BUILD_TESTING=ON`, install `dbus-daemon` and Qt Test. The UI test uses `/dev/ptmx` for a pseudo-terminal. To run the focused tests

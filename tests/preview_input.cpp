@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QSet>
 #include <QSettings>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -259,6 +260,32 @@ static int clockRoles() {
     IgniteHub hub(&client);
     client.startSimulator();
     CHECK(waitFor([&] { return client.packageBudgetKnown() && !hub.packages().isEmpty(); }));
+    // Match the complete Spark factory, including metadata for non-launchable screens.
+    QSet<QString> expectedPackages = {"system.alarms", "system.boot", "system.calendar",
+        "system.clock", "system.launcher", "system.locale", "system.locale-ru", "system.operations",
+        "system.services", "system.settings", "system.status", "system.theme", "system.timer",
+        "system.watchfaces"};
+    QSet<QString> internal = {"system.boot/main", "system.operations/main", "system.status/main",
+        "system.status/pairing", "system.status/quick", "system.status/alarm",
+        "system.calendar/day", "system.calendar/edit", "system.calendar/keys"};
+    const auto before = client.diagnostics().value("requests");
+    for (const auto &entry : hub.packages()) {
+        const auto package = entry.toMap();
+        const auto packageId = package.value("id").toString();
+        CHECK(package.value("factory").toBool() && expectedPackages.remove(packageId));
+        const auto rows = package.value("components").toList();
+        CHECK(!rows.isEmpty());
+        for (const auto &item : rows) {
+            const auto row = item.toMap();
+            const auto component = row.value("id").toString();
+            const bool hidden = internal.remove(packageId + "/" + component);
+            CHECK(row.value("canOpen").toBool() == !hidden);
+            if (hidden)
+                hub.openComponent(packageId, component);
+        }
+    }
+    CHECK(expectedPackages.isEmpty() && internal.isEmpty());
+    CHECK(!hub.busy() && client.diagnostics().value("requests") == before);
     const auto id = QStringLiteral("test.clock-roles");
     hub.install(QUrl::fromLocalFile(QStringLiteral(FLINT_CLOCK_PACKAGE)));
     QVariantList components;
@@ -272,6 +299,7 @@ static int clockRoles() {
     }));
     for (const auto &entry : components) {
         const auto row = entry.toMap();
+        CHECK(row.value("canOpen").toBool());
         CHECK(row.value("canSetClock").toBool() == (row.value("id") == "clock"));
     }
     Studio studio;
@@ -294,6 +322,16 @@ static int clockRoles() {
     // The gallery loads the whole package card asynchronously.
     CHECK(waitFor([&] { return button("clock") && button("clock")->isEnabled(); }));
     CHECK(!button("app") && !button("preview"));
+    const auto open = [&](const QString &target) {
+        return visibleItem(gallery.rootObject(), "openComponent-" + target);
+    };
+    CHECK(waitFor([&] {
+        return open("system.calendar/main") && open("system.launcher/main") &&
+            open("system.alarms/main") && open("system.timer/main") &&
+            visibleItem(gallery.rootObject(), "packageCard-system.status");
+    }));
+    CHECK(!open("system.calendar/day") && !open("system.calendar/edit") &&
+        !open("system.calendar/keys") && !open("system.status/pairing"));
     const auto requests = client.diagnostics().value("requests");
     for (const auto &name : {"app", "preview", "missing"})
         hub.setRole(1, id, name);

@@ -198,9 +198,10 @@ AppPage {
                     model: packageCard.modelData.components
                     delegate: Row {
                         required property var modelData
+                        visible: modelData.canOpen
                         spacing: 8
                         AppButton {
-                            objectName: modelData.service ? "manageService-" + packageCard.modelData.id + "/" + modelData.id : ""
+                            objectName: (modelData.service ? "manageService-" : "openComponent-") + packageCard.modelData.id + "/" + modelData.id
                             text: modelData.service ? qsTr("Manage service %1").arg(modelData.id) : modelData.type === 3 ? qsTr("Apply theme") : modelData.type === 4 ? qsTr("Use language") : qsTr("Open %1").arg(modelData.id)
                             iconName: modelData.service ? "settings" : "play"
                             available: page.canManagePackages

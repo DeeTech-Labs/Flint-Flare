@@ -41,6 +41,16 @@ Flare и прошивку вместе, чтобы обе сборки испо�
 Generated registries/factory/examples находятся в build/.../platform/generated, source
 snapshots не используются вместо генерации. Старые root manifest fields не поддерживаются.
 
+### Сравнение заводских пакетов Spark
+
+При настройке CMake эта ревизия SDK создаёт 14 пакетов, включая `calendar.ignit` («События»). Flare встраивает их в `:/factory`. Для сравнения с независимой сборкой OS закрепите одну ревизию SDK в обоих проектах. Выполните из корня Flare следующую команду, заменив `../flint_os/build/events` на каталог сборки прошивки.
+
+```sh
+python platform/tools/compare_factory.py ../flint_os/build/events/generated/sdk/factory build/docs-flare/platform/generated/factory
+```
+
+Ожидаемый результат — `matched=14 errors=0`. Скрипт проверяет целостность, имена и побайтовое совпадение пакетов. Тест `preview_application_api` проверяет, какие заводские экраны можно открыть из Ignite Hub.
+
 ## Проверка Bluetooth и интерфейса Flare в Linux
 
 При `BUILD_TESTING=ON` нужны `dbus-daemon`, Qt Test и доступ к `/dev/ptmx` для псевдотерминала. Для отдельной проверки без часов

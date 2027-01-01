@@ -14,6 +14,8 @@ After selecting **Start simulator** on the connection screen, `WatchPreview` map
 
 The Ignite Studio panel on the Installed applications tab of Ignite Hub builds projects. For each component, `IgniteHub` checks for type `watchface` and role `clock` before offering **Use as clock** or sending `role_set`. A one-time `launch` does not require that role.
 
+Ignite Hub keeps metadata for every component. The SDK’s `launcherApp` function determines which factory apps can open directly. Hub also allows opening the launcher itself (`system.launcher/main`). Core opens boot, status and operation screens. Of the four `system.calendar` components, only `main` opens directly. The others need a selected date or a draft. This filter does not apply to user packages.
+
 The first complete `info` reply in a session enables installation and starts active remote Preview. Both use the independent internal and external limits from `info`, the capabilities from `hello` and the SDK default instruction limit, which the device does not transmit. A zero external budget is valid. The Preview cache key includes both memory limits.
 
 The `scene` response carries no package identity. Remote Preview reads `info` before fetching resources and the frame, then checks `info` again before rendering. A change in package, component, generation or either memory limit invalidates the frame and the cached resources. A failed check leaves the last rendered frame in place until the next successful poll.

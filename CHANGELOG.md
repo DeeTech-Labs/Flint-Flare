@@ -9,6 +9,7 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
+- Pin IgniteSDK `b6dc75b` for Spark’s 14 factory packages. Open Events in the simulator to create and edit local entries. [Compare the factory files with an OS build](docs/en/BUILD.md#compare-the-spark-factory-packages).
 - Use Spark’s IgniteSDK `205a991` factory packages in the simulator. The four-row app list includes Watch faces, Alarms and Countdown. Settings saves the screen timeout. Only a physical watch controls its panel and backlight.
 - Update IgniteSDK to `6534eb5` so the simulator reports failed recovery, validates rollback targets before stopping apps, restores the selected theme and language after rollback, and repaints changed images and fonts that reuse resource IDs.
 - Pin IgniteSDK `f73d57a` for a faster slide from the watch face to Apps. The simulator still loads mutable packages on demand.
@@ -56,6 +57,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+- Hide direct launch actions for internal factory screens in Ignite Hub while keeping the launcher, package details and all user components available. Remove obsolete USB auto-connect and serial-monitor pairing hints from both translation catalogs.
 - Defer hidden Ignite Hub cards and watch details during connection and pairing. Load cards asynchronously when the user opens the catalog.
 - Show Use as clock only for watch faces that declare the clock role, even in mixed packages. Other faces remain available to open once.
 - Reject mismatched Linux pairing codes immediately in BlueZ and request closure of the watch pairing window over trusted USB. Report missing confirmation without affecting a new session.
