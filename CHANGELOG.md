@@ -9,7 +9,7 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
-- Use Spark’s IgniteSDK `4a051c3` factory packages in the simulator. The four-row app list includes Watch faces and Alarms. Settings saves the screen timeout. Only a physical watch controls its panel and backlight.
+- Use Spark’s IgniteSDK `205a991` factory packages in the simulator. The four-row app list includes Watch faces, Alarms and Countdown. Settings saves the screen timeout. Only a physical watch controls its panel and backlight.
 - Update IgniteSDK to `6534eb5` so the simulator reports failed recovery, validates rollback targets before stopping apps, restores the selected theme and language after rollback, and repaints changed images and fonts that reuse resource IDs.
 - Pin IgniteSDK `f73d57a` for a faster slide from the watch face to Apps. The simulator still loads mutable packages on demand.
 - Pin IgniteSDK `b214d7a` for launcher preview and localization fixes. Device adapters can prepare the preview during idle time. Flare keeps its on-demand loading path.
