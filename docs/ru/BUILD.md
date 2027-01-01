@@ -88,7 +88,7 @@ Simulator исполняет тот же Core по nextWake, хранит privat
 не выдумывает физическую батарею и помечает sensor samples simulation. Закрытие/новый
 simulator session не является проверкой durable reboot физической Flash.
 Remote Preview показывает scene устройства, без второй копии его Lua. Локальный Preview
-передаёт мышь/клавиши/колесо через focus/input generation; remote input не добавлен.
+передаёт координаты мыши и касаний, клавиши и колесо в текущем поколении Runtime. Предпросмотр часов доступен только для чтения.
 [API/examples](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/ru/APP-QUICKSTART.md).
 
 Build/test/temp artifacts только в owning build/ и temp/. Для отдельно собираемого SDK

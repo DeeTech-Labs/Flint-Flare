@@ -7,7 +7,7 @@
             "This application does not accept input.": "This application does not accept input."
         },
         "WatchPreview": {
-            "Click or press Space to interact. Use Up/Down or the mouse wheel to rotate.": "Click or press Space to interact. Use Up/Down or the mouse wheel to rotate."
+            "Tap or drag the screen. Hold the watch face to choose another. Space presses the button. Use Up/Down or the wheel to rotate.": "Tap or drag the screen. Hold the watch face to choose another. Space presses the button. Use Up/Down or the wheel to rotate."
         }
     }
 }

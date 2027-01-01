@@ -54,7 +54,7 @@ MetalSurface {
             id: screen
             implicitWidth: frame.implicitWidth
             implicitHeight: frame.implicitHeight
-            activeFocusOnTab: card.session.simulated && preview.active
+            activeFocusOnTab: activeFocus || (card.session.simulated && preview.active)
             onActiveFocusChanged: preview.setInputFocus(activeFocus)
             Keys.onPressed: event => {
                 if (!card.session.simulated || !preview.active || event.isAutoRepeat) return
@@ -74,12 +74,9 @@ MetalSurface {
                 }
             }
             MouseArea {
-                anchors.fill: parent
+                anchors.fill: frame
                 enabled: card.session.simulated && preview.active
-                onPressed: { screen.forceActiveFocus(); preview.sendInput("press", 1) }
-                onReleased: preview.sendInput("release", 0)
-                onPressAndHold: preview.sendInput("hold", 1)
-                onCanceled: preview.setInputFocus(false)
+                acceptedButtons: Qt.NoButton
                 onWheel: wheel => {
                     if (wheel.angleDelta.y !== 0) {
                         screen.forceActiveFocus()
@@ -88,12 +85,61 @@ MetalSurface {
                     }
                 }
             }
+            // One area handles both mouse and native touch so one gesture produces one stream.
+            MultiPointTouchArea {
+                id: input
+                objectName: "previewTouch"
+                anchors.fill: frame
+                enabled: card.session.simulated && preview.active && screen.visible && frame.fit > 0
+                maximumTouchPoints: 1
+                property bool tracking: false
+                function send(phase, point) {
+                    return preview.sendTouch(phase, point.x / frame.fit, point.y / frame.fit)
+                }
+                function cancel() {
+                    if (tracking) preview.sendTouch("cancel")
+                    tracking = false
+                }
+                onPressed: points => {
+                    if (tracking || points.length !== 1) {
+                        cancel()
+                        return
+                    }
+                    screen.forceActiveFocus()
+                    tracking = send("down", points[0])
+                }
+                onGestureStarted: gesture => {
+                    if (tracking) gesture.grab()
+                }
+                onUpdated: points => {
+                    if (tracking && points.length === 1)
+                        tracking = send("move", points[0])
+                }
+                onReleased: points => {
+                    if (tracking && points.length === 1) send("up", points[0])
+                    else cancel()
+                    tracking = false
+                }
+                onCanceled: cancel()
+                onEnabledChanged: {
+                    if (!enabled) {
+                        cancel()
+                        screen.focus = false
+                    }
+                }
+                Timer {
+                    interval: 1000
+                    running: input.tracking
+                    onTriggered: preview.sendTouch("hold")
+                }
+            }
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 160
             visible: card.frameVisible
             Image {
                 id: frame
+                z: -1
                 anchors.centerIn: parent
                 readonly property real fit: Math.min(screen.width / 280, screen.height / 240)
                 width: 280 * fit
@@ -144,7 +190,7 @@ MetalSurface {
         }
         Caption {
             visible: card.session.simulated && !card.compact
-            text: qsTr("Click or press Space to interact. Use Up/Down or the mouse wheel to rotate.")
+            text: qsTr("Tap or drag the screen. Hold the watch face to choose another. Space presses the button. Use Up/Down or the wheel to rotate.")
             Layout.fillWidth: true
         }
         RowLayout {

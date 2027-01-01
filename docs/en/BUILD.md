@@ -71,5 +71,5 @@ platform/examples/counter/project.json build/docs-flare/counter.ignit`; also val
 ignite-check. Simulator shares Core/nextWake, session temporary storage and explicitly virtual
 sensor data, no physical battery. A new simulator session is not physical durable reboot.
 Remote Preview displays device scenes without a second Lua copy; local input uses focused
-generation-bound mouse/keyboard/wheel, no remote device input. [App guide](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/APP-QUICKSTART.md).
+generation-bound mouse and touch coordinates, keyboard and wheel events. Connected watch previews are read-only. [App guide](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/APP-QUICKSTART.md).
 Artifacts belong to owning build/temp; independent SDK builds use platform/build/.

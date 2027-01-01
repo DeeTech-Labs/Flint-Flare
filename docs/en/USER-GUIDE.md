@@ -30,6 +30,12 @@ After pairing, wait for the watch details. On Linux, Flare checks the FlinT
 service and subscribes to watch replies. If interrupted, scan again and
 reselect the watch.
 
+## Simulator controls
+
+Start the simulator on Connection. Tap or drag the preview with a finger or mouse. Swipe left on the watch face to open Apps, or hold it for 600 ms to choose a face. Swipe down from the top for quick settings. Tap a launcher row to open it. Swipe up from the bottom edge to return to the watch face.
+
+In button-only apps such as Counter, a click simulates a button press and release. Space and Enter also act as the button. Up, Down and the mouse wheel send rotation events. A connected watch preview only displays the screen.
+
 ## Packages and permissions
 
 Installation in Hub and Studio waits for device information. Use Refresh in Hub if the

@@ -7,8 +7,14 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QSettings>
+#include <QQmlContext>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickView>
+#include <QTest>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QWheelEvent>
 #include <cstdio>
 #ifdef Q_OS_LINUX
 #include <cstdlib>
@@ -23,6 +29,9 @@
         }                                                                                          \
     } while (false)
 struct PlatformClientTestAccess {
+    static void markRemote(PlatformClient &client) {
+        client.connected_ = true;
+    }
     static bool reply(PlatformClient &client, flint::Method method, flint::Error error,
         const flint::Bytes &payload = {}) {
         if (!client.pending_ || client.pending_->frame.method != method)
@@ -88,6 +97,139 @@ static bool matchesRenderer(PlatformClient &client, const QImage &actual) {
         }
     return actual == expected;
 }
+static int gestures() {
+    PlatformClient client;
+    Preview preview(&client);
+    client.setAutoSyncTime(false);
+    client.startSimulator();
+    CHECK(waitFor([&] { return client.connected() && client.packageBudgetKnown(); }));
+    auto *core = client.simulator();
+    const auto active = [&] { return core->runtime().manifest().id; };
+    CHECK(active() == "system.clock");
+    QQuickView view;
+    view.engine()->rootContext()->setContextProperty("preview", &preview);
+    view.engine()->addImageProvider("ignite", new PreviewProvider(&preview));
+    view.setInitialProperties({{"session", QVariant::fromValue(&client)}});
+    view.setResizeMode(QQuickView::SizeRootObjectToView);
+    view.resize(620, 490);
+    view.setSource(QUrl("qrc:/tests/preview_gestures.qml"));
+    CHECK(view.status() == QQuickView::Ready);
+    view.show();
+    CHECK(QTest::qWaitForWindowExposed(&view));
+    auto *area = view.rootObject()->findChild<QQuickItem *>("previewTouch");
+    CHECK(area && area->width() > 280 && area->height() > 240);
+    auto point = [&](int x, int y) {
+        return area->mapToScene({x * area->width() / 280, y * area->height() / 240}).toPoint();
+    };
+    const auto down = [&](int x, int y) {
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, point(x, y));
+    };
+    const auto up = [&](int x, int y) {
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, point(x, y));
+    };
+    const auto move = [&](int x, int y) { QTest::mouseMove(&view, point(x, y)); };
+    const auto tap = [&](int x, int y) { down(x, y); up(x, y); };
+
+    down(0, 0); // Outside the rounded screen.
+    CHECK(client.advanceSimulation(650));
+    up(0, 0);
+    CHECK(!contains(client, "Watch faces"));
+    down(140, 120);
+    CHECK(client.advanceSimulation(610) && contains(client, "Watch faces"));
+    up(140, 120);
+    tap(31, 28);
+    CHECK(!contains(client, "Watch faces"));
+
+    down(142, 10);
+    move(145, 36);
+    up(150, 90);
+    CHECK(client.advanceSimulation(50) && contains(client, "Brightness"));
+    down(140, 180);
+    move(140, 90);
+    up(140, 90);
+    CHECK(client.advanceSimulation(50) && !contains(client, "Brightness"));
+
+    down(200, 120);
+    move(70, 120);
+    preview.setInputFocus(false);
+    up(70, 120);
+    CHECK(client.advanceSimulation(1100) && active() == "system.clock");
+    down(200, 120);
+    move(70, 120);
+    move(-10, 120); // A drag outside the screen cancels, even if the pointer returns.
+    up(70, 120);
+    CHECK(client.advanceSimulation(1100) && active() == "system.clock");
+    down(200, 120);
+    move(70, 120);
+    up(70, 120);
+    CHECK(client.advanceSimulation(1100) && active() == "system.launcher");
+    CHECK(waitFor([&] { return matchesRenderer(client, preview.image()); }));
+    FlintRender::Scene scene;
+    CHECK(core->scene(scene) == flint::Error::ok);
+    const auto icon = std::find_if(scene.ops, scene.ops + scene.count,
+        [](const auto &op) { return op.kind == FlintRender::CatalogIcon; });
+    CHECK(icon != scene.ops + scene.count);
+    const auto pixels = preview.image().copy(icon->x, icon->y, icon->w, icon->h);
+    CHECK(pixels.pixel(0, 0) != pixels.pixel(24, 24));
+
+    // The first launcher row must be selected by its coordinates, once only.
+    const auto generation = core->runtime().generation();
+    down(110, 35);
+    move(130, 35);
+    move(110, 35);
+    up(110, 35);
+    CHECK(client.advanceSimulation(50) && core->runtime().generation() == generation);
+    tap(110, 35);
+    CHECK(waitFor([&] { return active() != "system.launcher"; }));
+    CHECK(core->runtime().generation() != generation);
+    CHECK(view.rootObject()->property("currentIndex").toInt() == 0);
+    CHECK(core->launch("system.clock", "main") == flint::Error::ok);
+    preview.refresh();
+    view.resize(300, 410);
+    CHECK(waitFor([&] { return area->width() < 280; }));
+    auto *touch = QTest::createTouchDevice();
+    QTest::touchEvent(&view, touch).press(0, point(200, 110), &view);
+    QTest::touchEvent(&view, touch).move(0, point(60, 110), &view);
+    QTest::touchEvent(&view, touch).release(0, point(60, 110), &view);
+    CHECK(client.advanceSimulation(1100) && active() == "system.launcher");
+    CHECK(view.rootObject()->property("currentIndex").toInt() == 0);
+    const auto pos = point(140, 100);
+    QWheelEvent wheel(pos, view.mapToGlobal(pos), {}, {0, 120}, Qt::NoButton, Qt::NoModifier,
+        Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(&view, &wheel);
+    CHECK(wheel.isAccepted() && client.advanceSimulation(50));
+    CHECK(core->scene(scene) == flint::Error::ok);
+    CHECK(std::any_of(scene.ops, scene.ops + scene.count, [](const auto &op) {
+        return op.kind == FlintRender::Rounded && op.x == 16 && op.y == 66;
+    }));
+    CHECK(preview.sendTouch("down", 90, 35));
+    CHECK(core->launch("system.clock", "main") == flint::Error::ok);
+    CHECK(!preview.sendTouch("up", 90, 35));
+    CHECK(client.advanceSimulation(700) && active() == "system.clock");
+
+    // A button-only app receives one press, never a synthetic second click.
+    const auto staging = QString::fromStdString(core->packages().staging());
+    CHECK(QFile::copy(QStringLiteral(FLINT_COUNTER_PACKAGE), staging));
+    std::string id;
+    CHECK(core->packages().commit(staging.toStdString(), id) == flint::Error::ok);
+    CHECK(core->launch(id, "main") == flint::Error::ok);
+    preview.refresh();
+    tap(140, 120);
+    CHECK(client.advanceSimulation(50) && contains(client, "Count: 1"));
+    QTest::keyClick(&view, Qt::Key_Space);
+    CHECK(client.advanceSimulation(50) && contains(client, "Count: 2"));
+    QTest::touchEvent(&view, touch).press(0, point(140, 120), &view);
+    QTest::touchEvent(&view, touch).release(0, point(140, 120), &view);
+    CHECK(client.advanceSimulation(50) && contains(client, "Count: 3"));
+    down(140, 230);
+    move(140, 90);
+    up(140, 90);
+    CHECK(client.advanceSimulation(50) && active() == "system.clock");
+    preview.setActive(false);
+    CHECK(!preview.sendTouch("down", 140, 120));
+    return 0;
+}
+
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setOrganizationName("Flint Tests");
@@ -95,6 +237,16 @@ int main(int argc, char **argv) {
     QTemporaryDir preferences;
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, preferences.path());
+    CHECK(gestures() == 0);
+    {
+        PlatformClient remote;
+        Preview preview(&remote);
+        PlatformClientTestAccess::markRemote(remote);
+        CHECK(!preview.sendTouch("down", 140, 120));
+        CHECK(!preview.sendTouch("move", 40, 120));
+        CHECK(!preview.sendTouch("up", 40, 120));
+        CHECK(remote.diagnostics().value("requests").toULongLong() == 0);
+    }
     PlatformClient client;
     Preview preview(&client);
     client.startSimulator();
@@ -147,6 +299,7 @@ int main(int argc, char **argv) {
     CHECK(waitFor([&] { return contains(client, "Count: 3"); }));
     CHECK(client.simulator()->lastLogicError() == flint::Error::ok);
     client.disconnectDevice();
+    CHECK(!preview.sendTouch("down", 100, 100));
     CHECK(!preview.sendInput("press", 1));
     CHECK(client.simulatorInput({flint::InputKind::press, 1, 1}) == flint::Error::not_supported);
     const auto reportApp = [](PlatformClient &remote, std::string_view app,

@@ -130,6 +130,7 @@ install(DIRECTORY docs DESTINATION ${CMAKE_INSTALL_DATADIR}/FlintFlare
 install(FILES assets/fonts/OFL.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/FlintFlare/third_party/Lato)
 
 if(BUILD_TESTING AND FLINT_ENABLE_LUA)
+    find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
     qt_add_executable(preview_input_tests
         tests/preview_input.cpp
         src/platform_app/PlatformClient.cpp src/platform_app/PlatformClient.h
@@ -140,7 +141,7 @@ if(BUILD_TESTING AND FLINT_ENABLE_LUA)
         src/device/BluezGattSession.cpp src/device/BluezGattSession.h)
     target_include_directories(preview_input_tests PRIVATE src)
     target_link_libraries(preview_input_tests PRIVATE Flint::Platform
-        Qt6::Quick Qt6::SerialPort Qt6::Bluetooth Qt6::Widgets)
+        Qt6::Quick Qt6::QuickControls2 Qt6::SerialPort Qt6::Bluetooth Qt6::Widgets Qt6::Test)
     add_dependencies(preview_input_tests flare_budget_package)
     target_compile_definitions(preview_input_tests PRIVATE
         FLINT_BUDGET_PACKAGE="${FLINT_BUDGET_PACKAGE}"
@@ -152,6 +153,15 @@ if(BUILD_TESTING AND FLINT_ENABLE_LUA)
     endif()
     qt_add_resources(preview_input_tests test_factory PREFIX "/factory"
         BASE "${FLINT_FACTORY_DIR}" FILES ${FLINT_FACTORY})
+    qt_query_qml_module(flint_flare QMLDIR FLINT_APP_QMLDIR)
+    set_source_files_properties("${FLINT_APP_QMLDIR}" PROPERTIES QT_RESOURCE_ALIAS qmldir)
+    qt_add_resources(preview_input_tests preview_qml PREFIX "/qt/qml/Flint/Flare"
+        FILES ${FLINT_QML} "${FLINT_APP_QMLDIR}")
+    qt_add_resources(preview_input_tests preview_fixture PREFIX "/" FILES tests/preview_gestures.qml)
+    qt_add_resources(preview_input_tests preview_icons PREFIX "/icons"
+        BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons" FILES ${FLINT_ICONS})
+    qt_add_resources(preview_input_tests preview_fonts PREFIX "/fonts"
+        BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts" FILES ${FLINT_FONTS})
     add_test(NAME preview_application_api COMMAND preview_input_tests)
     set_tests_properties(preview_application_api PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 15)

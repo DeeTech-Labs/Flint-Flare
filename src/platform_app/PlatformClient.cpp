@@ -360,6 +360,7 @@ void PlatformClient::startSimulatorNow() {
                 .count());
     };
     p.build_id = "desktop-simulator-v1";
+    p.system_ui = true;
     p.monotonic = [this] { return simulationNow(); };
     p.free_storage = [] { return uint64_t(1024 * 1024); };
     core_ = std::make_unique<flint::Core>(

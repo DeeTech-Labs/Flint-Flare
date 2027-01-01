@@ -8,6 +8,8 @@ The QML shell and reusable visual components remain under `qml/`. Existing icons
 
 In the overview, watch settings and diagnostics, `WatchPreview` shows the `flint_spark` display with a corner radius of 43 pixels at 280×240. The radius scales with the image. QML draws the corners only in the preview. Saved PNGs contain the full rectangular 280×240 frame.
 
+In the simulator, `WatchPreview` maps a single mouse or touch contact to the 280×240 screen, accounting for scaling and rounded corners. Leaving the screen, losing focus or disabling the preview cancels the contact. A change in Runtime generation prevents the rest of a gesture from reaching the next app. Core recognizes watch face holds and swipes. Apps without touch input receive button events outside the bottom Home gesture area.
+
 `src/device/` contains only the reusable Qt Bluetooth/BlueZ hardware lifecycle. `platform/` is the pinned Flint IgniteSDK submodule containing the portable Core, package manager, Runtime, ResourceManager, event queue, renderer, compiler and contracts. The simulator executes that same Core in an isolated temporary directory.
 
 The first complete `info` reply in a session enables installation and starts active remote Preview. Both use the independent internal and external limits from `info`, the capabilities from `hello` and the SDK default instruction limit, which the device does not transmit. A zero external budget is valid. The Preview cache key includes both memory limits.

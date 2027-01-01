@@ -7,7 +7,7 @@
             "This application does not accept input.": "Это приложение не принимает ввод."
         },
         "WatchPreview": {
-            "Click or press Space to interact. Use Up/Down or the mouse wheel to rotate.": "Нажмите на экран или Пробел. Стрелки вверх/вниз и колесо мыши — поворот."
+            "Tap or drag the screen. Hold the watch face to choose another. Space presses the button. Use Up/Down or the wheel to rotate.": "Коснитесь экрана или проведите по нему. Удерживайте циферблат для смены. Пробел — кнопка, стрелки вверх/вниз и колесо мыши — поворот."
         }
     }
 }
