@@ -47,7 +47,7 @@ reselect the watch.
 
 ## Simulator controls
 
-Choose **Connection → Start simulator** and open **Overview → Watch screen**. Tap or drag the preview with a finger or mouse. Swipe left on the watch face to open Apps, or hold it for 600 ms to choose a face. On a scripted watch face, hold the right edge. Swipe down from the top for quick settings. The Apps list shows four rows at a time. Start scrolling above the bottom 8 pixels. Tap a row to open an app. Swipe up from the bottom edge to return to the watch face.
+Choose **Connection → Start simulator** and open **Overview → Watch screen**. Tap or drag the preview with a finger or mouse. Swipe left on the watch face to open Apps, or hold it for 600 ms to choose a face. On a scripted watch face, start the swipe or hold in the rightmost 36 pixels. Swipe down from the top for quick settings. The Apps list shows four rows at a time. When you return, the list restores its position and focus. Changing the package catalog or restarting the simulator resets the list. Start scrolling above the bottom 8 pixels. Tap a row to open an app. Swipe up from the bottom edge to return to the watch face.
 
 In button-only apps such as Counter, a click simulates a button press and release. Space and Enter also act as the button. Up, Down and the mouse wheel send rotation events. A connected watch preview only displays the screen.
 
