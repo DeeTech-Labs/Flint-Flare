@@ -9,6 +9,7 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
+- Use IgniteSDK `c9ff0ab` in the simulator. Apps restores its position after returning from a screen. Lua watch face previews keep the time and UTC offset together. Dragging off the delete button cancels deletion in Events.
 - Pin IgniteSDK `a453e55` for Spark’s 14 factory packages. Preview Classic and Orbit with the simulated local time. Open Events in the simulator to create and edit local entries. [Compare the factory files with an OS build](docs/en/BUILD.md#compare-the-spark-factory-packages).
 - Use Spark’s IgniteSDK `205a991` factory packages in the simulator. The four-row app list includes Watch faces, Alarms and Countdown. Settings saves the screen timeout. Only a physical watch controls its panel and backlight.
 - Update IgniteSDK to `6534eb5` so the simulator reports failed recovery, validates rollback targets before stopping apps, restores the selected theme and language after rollback, and repaints changed images and fonts that reuse resource IDs.
@@ -57,6 +58,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+- Match the Russian and English guides to the simulator, sensor and background service controls in Flare.
 - Keep a manual UTC sync request when the watch offset check is still running. If the check fails, the request can still set UTC within its original deadline. Automatic sync continues to require a confirmed offset in follow mode.
 - Show devices that BlueZ adds while Flare is reading the initial discovery list on Linux. Apply additions, removals and property updates in order before showing the results.
 - Hide direct launch actions for internal factory screens in Ignite Hub while keeping the launcher, package details and all user components available. Remove obsolete USB auto-connect and serial-monitor pairing hints from both translation catalogs.

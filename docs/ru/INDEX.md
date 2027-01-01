@@ -7,20 +7,20 @@
 
 ## Начать и решить задачу
 
-- [Подключение, приложения, permissions, services, recovery](USER-GUIDE.md).
-- [Собрать Flare и запустить offline Simulator](BUILD.md).
+- [Подключение, приложения, разрешения, службы и восстановление](USER-GUIDE.md).
+- [Собрать Flare и запустить локальный симулятор](BUILD.md).
 - [Создать Ignite](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/ru/APP-QUICKSTART.md).
 - [Внести первое изменение](../../CONTRIBUTING.md).
 
 ## Справочники
 
-- [Sensors](sensors.md), [background services](background-services.md).
-- [Companion](COMPANION-PROTOCOL.md), [localization](LOCALIZATION.md), [icons](ICONS.md).
+- [Датчики](sensors.md), [фоновые службы](background-services.md).
+- [Companion](COMPANION-PROTOCOL.md), [локализация](LOCALIZATION.md), [значки](ICONS.md).
 - [SDK Lua API](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/ru/LUA-API.md).
 
 ## Объяснения и расширение
 
-- [Architecture](ARCHITECTURE.md), [development map](DEVELOPMENT.md), [branding](BRANDING.md).
-- [Support](../../SUPPORT.md), [security](../../SECURITY.md), [licensing](LICENSING.md).
+- [Архитектура](ARCHITECTURE.md), [карта разработки](DEVELOPMENT.md), [оформление](BRANDING.md).
+- [Поддержка](../../SUPPORT.md), [безопасность](../../SECURITY.md), [лицензирование](LICENSING.md).
 
-Работающие backend, host simulation и физические проверки — разные уровни. Публикация новых страниц и availability remote pins этой локальной проверкой не подтверждаются.
+Проверки на компьютере и испытания на физических часах дополняют друг друга. Локальная проверка не подтверждает публикацию страниц и доступность закреплённых ревизий в удалённых репозиториях.
