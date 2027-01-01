@@ -22,6 +22,27 @@ struct PlatformClientTestAccess {
         client.receive(QByteArray(reinterpret_cast<const char *>(frame.data()), frame.size()));
         return true;
     }
+    // Advance one real Core request at a time to inspect the queue between replies.
+    static bool step(PlatformClient &client, flint::Method method) {
+        if (!pending(client, method))
+            return false;
+        const auto result = client.core_->process(client.pending_->frame, client.session_);
+        if (!result)
+            return false;
+        const auto frame = flint::encodeFrame(*result);
+        client.receive(QByteArray(reinterpret_cast<const char *>(frame.data()), frame.size()));
+        client.sendNext();
+        return true;
+    }
+    static bool hasTimeSet(const PlatformClient &client) {
+        for (const auto &entry : client.queue_)
+            if (entry.frame.method == flint::Method::time_set)
+                return true;
+        return pending(client, flint::Method::time_set);
+    }
+    static void expireDeadline(PlatformClient &client) {
+        client.timeSyncDeadline_.setRemainingTime(0);
+    }
     static uint64_t sentEpoch(const PlatformClient &client) {
         flint::Reader reader{client.pending_->frame.payload};
         return reader.n(8);
@@ -92,6 +113,109 @@ private slots:
         QVERIFY(sent >= uint64_t(utc) && sent <= uint64_t(QDateTime::currentSecsSinceEpoch()));
         QTRY_VERIFY(client.timeSynced());
         QCOMPARE(zone.watchOffset(), formatted);
+    }
+    void automaticSyncOrder() {
+        using enum flint::Method;
+        QSettings().setValue("connection/followComputerTimeZone", true);
+        PlatformClient client;
+        auto local = QDateTime::currentDateTimeUtc().toOffsetFromUtc(3600);
+        WatchTimeZone zone(&client, [&] { return local; });
+        client.startSimulator();
+        QVERIFY(Access::step(client, hello));
+        QVERIFY(client.timeSyncBusy() && !Access::hasTimeSet(client));
+        QVERIFY(Access::step(client, info));
+        QVERIFY(Access::step(client, settings_get));
+        QCOMPARE(zone.watchOffset(), QString("+03:00"));
+        QVERIFY(!Access::hasTimeSet(client));
+        client.syncTime(); // The UI cannot bypass the pending automatic sync.
+        QVERIFY(Access::step(client, settings_set));
+        QVERIFY(!Access::hasTimeSet(client));
+        QVERIFY(Access::step(client, settings_get));
+        QCOMPARE(zone.watchOffset(), QString("+01:00"));
+        QVERIFY(Access::pending(client, time_set));
+        QCOMPARE(client.simulator()->now(), uint64_t(0));
+        QVERIFY(!client.timeSynced());
+        QTRY_VERIFY(client.timeSynced());
+
+        // Reconnect to a fresh simulator, then change zones while the write is in flight.
+        client.startSimulator();
+        QVERIFY(Access::step(client, hello));
+        QVERIFY(Access::step(client, info));
+        QVERIFY(Access::step(client, settings_get));
+        local = local.toOffsetFromUtc(20700);
+        QVERIFY(Access::step(client, settings_set));
+        QVERIFY(Access::step(client, settings_get));
+        QVERIFY(!Access::hasTimeSet(client));
+        QVERIFY(Access::step(client, settings_set));
+        QVERIFY(Access::step(client, settings_get));
+        QCOMPARE(zone.watchOffset(), QString("+05:45"));
+        QVERIFY(Access::pending(client, time_set));
+        QTRY_VERIFY(client.timeSynced());
+    }
+    void automaticSyncFailure_data() {
+        QTest::addColumn<QString>("failure");
+        for (const auto *reason :
+            {"read", "denied", "mismatch", "timeout", "disconnect", "unsupported"})
+            QTest::newRow(reason) << QString::fromLatin1(reason);
+    }
+    void automaticSyncFailure() {
+        using enum flint::Method;
+        QFETCH(QString, failure);
+        QSettings().setValue("connection/followComputerTimeZone", true);
+        PlatformClient client;
+        auto local = failure == "unsupported" ? QDateTime{} : QDateTime::currentDateTimeUtc();
+        WatchTimeZone zone(&client, [&] { return local; });
+        client.startSimulator();
+        QVERIFY(Access::step(client, hello));
+        QVERIFY(Access::step(client, info));
+        QVERIFY(!Access::hasTimeSet(client));
+        if (failure == "read") {
+            QVERIFY(Access::reply(client, settings_get, flint::Error::io_error));
+        } else {
+            QVERIFY(Access::step(client, settings_get));
+            if (failure == "disconnect") {
+                client.disconnectDevice();
+                QVERIFY(!client.timeSyncBusy() && !client.timeSynced() && !zone.busy());
+                QVERIFY(!Access::hasTimeSet(client));
+                QVERIFY(client.timeSyncError().isEmpty());
+            } else if (failure == "denied") {
+                QVERIFY(Access::reply(client, settings_set, flint::Error::permission_denied));
+                QVERIFY(!Access::hasTimeSet(client));
+                QVERIFY(Access::step(client, settings_get));
+            } else if (failure == "mismatch") {
+                QVERIFY(Access::reply(client, settings_set, flint::Error::ok));
+                QVERIFY(Access::step(client, settings_get));
+            } else if (failure == "timeout") {
+                QVERIFY(Access::step(client, settings_set));
+                Access::expireDeadline(client);
+                QVERIFY(Access::step(client, settings_get));
+            }
+        }
+        if (client.connected()) {
+            QVERIFY(!client.timeSyncBusy() && !client.timeSynced() && !zone.busy());
+            QVERIFY(!client.timeSyncError().isEmpty());
+            QVERIFY(!Access::hasTimeSet(client));
+            QCOMPARE(client.simulator()->now(), uint64_t(0));
+            if (failure != "timeout")
+                QVERIFY(!zone.error().isEmpty());
+        }
+        local = QDateTime::currentDateTimeUtc().toOffsetFromUtc(10800);
+        client.startSimulator();
+        QTRY_VERIFY(client.timeSynced());
+        QCOMPARE(zone.watchOffset(), QString("+03:00"));
+        QVERIFY(client.timeSyncError().isEmpty() && zone.error().isEmpty());
+    }
+    void manualOffsetDoesNotBlockAutomaticSync() {
+        using enum flint::Method;
+        PlatformClient client;
+        WatchTimeZone zone(&client, [] { return QDateTime::currentDateTimeUtc(); });
+        client.startSimulator();
+        QVERIFY(Access::step(client, hello));
+        QVERIFY(!zone.followComputer() && Access::hasTimeSet(client));
+        QVERIFY(Access::step(client, info));
+        QVERIFY(Access::reply(client, settings_get, flint::Error::io_error));
+        QTRY_VERIFY(client.timeSynced());
+        QVERIFY(!zone.error().isEmpty());
     }
     void manualAndReconnect() {
         PlatformClient client;

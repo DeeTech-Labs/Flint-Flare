@@ -26,7 +26,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - Require SDK development contract `0x20261115` and FLM3 packages with component-local budgets, permissions, capabilities and Lua sections. See [background services](docs/en/background-services.md).
 
 ### Added
-- Choose a fixed watch offset or follow this computer’s time zone in My watch. Flare checks for daylight saving and zone changes while connected and confirms the offset on reconnect. Offline watches keep their last offset. UTC sync stays independent.
+- Choose a fixed watch offset or follow this computer’s time zone in My watch. Flare checks for daylight saving and zone changes while connected and confirms the offset on reconnect. Offline watches keep their last offset. The automatic UTC sync preference is separate.
 - Test builds now require Qt Test for the offline time zone suite.
 - Explicit background service monitoring, execution/autostart permissions and start/stop/pause/resume/revoke actions through the shared Core, with metadata-only diagnostics and a virtual low-energy simulator policy.
 - Sensor availability/state catalog, explicitly enabled diagnostic leases, bounded sampling and local simulation controls through the shared SDK Core.
@@ -56,6 +56,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - Keep Linux GATT connection, service discovery, subscription and writes asynchronous. Cancelling discards delayed replies and releases the Flare subscription without closing a pre-existing connection.
 - Pair asynchronously with BlueZ on Linux. New pairings require explicit six-digit confirmation and a verified paired state. Cancelling a request discards its pending code and late replies.
 - Keep Linux Bluetooth discovery responsive while BlueZ is slow. Cancelling or restarting a scan releases only that scan's session. Disconnect requests and pairing agent removal no longer wait for a BlueZ reply.
+- When following the computer’s time zone, Flare now confirms the watch offset before sending UTC automatically. This prevents alarms from firing at the old local time when the watch first gets a valid clock. If confirmation fails or times out, Flare skips automatic UTC sync and reports the error.
 - Close a stalled Bluetooth session if a fragment write goes unconfirmed, even when the watch has already replied.
 - Check the active package and component before and after fetching a remote frame. Preview discards frames that cross a screen change.
 - Wait for device information before installing or previewing remote packages. Ignite Hub and Preview now check internal and external memory against the connected device's separate limits.

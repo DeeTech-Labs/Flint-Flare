@@ -135,6 +135,8 @@ void WatchTimeZone::refresh() {
     computer_ = sample();
     busy_ = true;
     failure_ = flint::Error::ok;
+    if (follow_)
+        client_->setOffsetStatus(PlatformClient::OffsetStatus::Checking);
     read();
     if (busy_)
         emit changed();
@@ -179,19 +181,23 @@ void WatchTimeZone::read(std::optional<int> written) {
                     result == flint::Error::ok ? flint::Error::invalid_argument : result);
             if (written && self.confirmed_ != written)
                 return self.finish(flint::Error::conflict);
-            if (!written && self.follow_) {
+            if (self.follow_) {
+                // Recheck after readback too. A DST transition can overtake the write.
                 self.computer_ = self.sample();
                 if (self.computer_ && self.computer_ != self.confirmed_)
                     return self.write(*self.computer_);
             }
-            // The write may have waited in the transport queue across a DST transition.
-            if (written && self.follow_)
-                QTimer::singleShot(0, &self, &WatchTimeZone::checkComputer);
             self.finish(flint::Error::ok);
         });
 }
 void WatchTimeZone::finish(flint::Error error) {
     failure_ = error;
     busy_ = false;
-    emit changed();
+    const bool ready =
+        !follow_ || (error == flint::Error::ok && computer_ && confirmed_ == computer_);
+    const QPointer<WatchTimeZone> guard(this);
+    client_->setOffsetStatus(
+        ready ? PlatformClient::OffsetStatus::Ready : PlatformClient::OffsetStatus::Failed);
+    if (guard)
+        emit changed();
 }
