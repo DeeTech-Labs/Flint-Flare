@@ -37,7 +37,13 @@ private:
     QString status_;
     bool busy_{};
     bool pollingActive_{true};
-    QString resourceKey_;
+    struct SceneKey {
+        QString package, component;
+        uint64_t generation;
+        uint32_t internal, external;
+        bool operator==(const SceneKey &) const = default;
+    };
+    std::optional<SceneKey> resourceKey_;
     flint::Bytes download_;
     uint32_t total_{};
     std::unique_ptr<QTemporaryDir> cache_;
@@ -45,9 +51,14 @@ private:
     flint::Package resourcePackage_;
     flint::ResourceManager resources_;
     uint64_t pressedGeneration_{};
+    friend struct PreviewTestAccess;
+    void refreshRemote();
     void clearResources();
-    void scene();
-    void download(const QString &key);
+    SceneKey sceneKey() const;
+    void prepareRemote();
+    void discardScene();
+    void scene(const SceneKey &key);
+    void download(const SceneKey &key);
     void downloadFailed(flint::Error error);
     void paint(const FlintRender::Scene &scene);
 };

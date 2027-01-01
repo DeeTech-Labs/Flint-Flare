@@ -14,6 +14,13 @@ BleTransport::BleTransport(QObject* parent) : QObject(parent) {
     connect(&m_pairingAgent, &BluezPairingAgent::confirmationChanged, this, &BleTransport::pairingCodeChanged);
 #endif
 
+    // An application reply can arrive before the final characteristicWritten signal.
+    // The request timeout no longer protects the transport once the reply is delivered.
+    m_writeAck.setSingleShot(true);
+    m_writeAck.setInterval(30000);
+    connect(&m_writeAck, &QTimer::timeout, this, [this] {
+        emit error(tr("Bluetooth write acknowledgement timed out."));
+    });
     m_timeout.setSingleShot(true);
     m_timeout.setInterval(30000);
     connect(&m_timeout, &QTimer::timeout, this, [this] { emit error(tr("Bluetooth connection timed out.")); });
@@ -131,7 +138,7 @@ void BleTransport::discoverService() {
     connect(m_service, &QLowEnergyService::characteristicWritten, this,
             [this,generation](const QLowEnergyCharacteristic& characteristic, const QByteArray&) {
         if (generation != m_generation) return;
-        if (characteristic == m_rx) { m_writeInFlight = false; writeNext(); }
+        if (characteristic == m_rx) acknowledgeWrite();
     });
     m_service->discoverDetails();
 }
@@ -147,23 +154,28 @@ void BleTransport::subscribe() {
     m_service->writeDescriptor(descriptor, QByteArray::fromHex("0200"));
 }
 bool BleTransport::write(const QByteArray& frame) {
-    if (!m_ready || !m_service || frame.size() > 4116 || !m_outgoing.isEmpty()) return false;
+    if (!canWrite() || frame.size() > 4116) return false;
     m_outgoing = frame;
     writeNext();
     return true;
 }
+void BleTransport::acknowledgeWrite() {
+    if (!m_writeAck.isActive()) return;
+    m_writeAck.stop();
+    if (m_outgoing.isEmpty()) emit writable();
+    else writeNext();
+}
 void BleTransport::writeNext() {
-    if (m_writeInFlight || m_outgoing.isEmpty() || !m_ready || !m_service) return;
+    if (m_writeAck.isActive() || m_outgoing.isEmpty() || !m_ready || !m_service) return;
     const auto chunk = m_outgoing.left(20);
     m_outgoing.remove(0, chunk.size());
-    m_writeInFlight = true;
+    m_writeAck.start();
     m_service->writeCharacteristic(m_rx, chunk, QLowEnergyService::WriteWithResponse);
-    if (m_outgoing.isEmpty()) emit writable();
 }
 void BleTransport::close() {
     ++m_generation;
     m_outgoing.clear();
-    m_writeInFlight = false;
+    m_writeAck.stop();
     if (m_discovery) m_discovery->stop();
     m_timeout.stop();
     m_bluezDiscovery.stop();

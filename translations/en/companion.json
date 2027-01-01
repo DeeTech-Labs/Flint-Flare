@@ -130,6 +130,7 @@
             "Device connected via %1.": "Device connected via %1."
         },
         "BleTransport": {
+            "Bluetooth write acknowledgement timed out.": "Bluetooth write acknowledgement timed out.",
             "Bluetooth connection timed out.": "Bluetooth connection timed out.",
             "Bluetooth device disconnected.": "Bluetooth device disconnected.",
             "Bluetooth pairing failed. Accept the system pairing request and try again.": "Bluetooth pairing failed. Accept the system pairing request and try again.",

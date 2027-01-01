@@ -32,7 +32,10 @@ Generated registries/factory/examples live under build/.../platform/generated, n
 
 ## Offline/UI and apps
 
-desktop_offline runs real QML with disposable Simulator, no USB/BLE connection. For capture
+desktop_offline runs QML with a disposable simulator and skips port enumeration.
+On Linux, run `companion_tests --simulator-only` and `preview_input_tests --simulator-only`
+from the build directory to skip pseudo-terminal and unavailable Bluetooth bus scenarios.
+The default CTest run still includes them. For capture
 set QT_QPA_PLATFORM=offscreen and QT_QUICK_BACKEND=software (PowerShell uses `$env:NAME='value'`):
 
 ```sh

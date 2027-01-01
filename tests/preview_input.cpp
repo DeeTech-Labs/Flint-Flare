@@ -13,8 +13,8 @@
 #ifdef Q_OS_LINUX
 #include <cstdlib>
 #include <fcntl.h>
-#include <span>
 #endif
+#include <span>
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x)) {                                                                                \
@@ -22,7 +22,6 @@
             return 1;                                                                              \
         }                                                                                          \
     } while (false)
-#ifdef Q_OS_LINUX
 struct PlatformClientTestAccess {
     static bool reply(PlatformClient &client, flint::Method method, flint::Error error,
         const flint::Bytes &payload = {}) {
@@ -31,12 +30,18 @@ struct PlatformClientTestAccess {
         flint::Writer reply;
         reply.n(uint16_t(error), 2);
         reply.raw(payload);
-        const auto frame = flint::encodeFrame({method, client.pending_->frame.id, true, reply.data});
-        client.receive(QByteArray(reinterpret_cast<const char *>(frame.data()), frame.size()), true);
+        const auto frame =
+            flint::encodeFrame({method, client.pending_->frame.id, true, reply.data});
+        client.receive(
+            QByteArray(reinterpret_cast<const char *>(frame.data()), frame.size()), true);
         return true;
     }
 };
-#endif
+struct PreviewTestAccess {
+    static void refreshRemote(Preview &preview) {
+        preview.refreshRemote();
+    }
+};
 static bool waitFor(const std::function<bool()> &predicate, int milliseconds = 3000) {
     QEventLoop loop;
     QTimer poll, timeout;
@@ -144,9 +149,98 @@ int main(int argc, char **argv) {
     client.disconnectDevice();
     CHECK(!preview.sendInput("press", 1));
     CHECK(client.simulatorInput({flint::InputKind::press, 1, 1}) == flint::Error::not_supported);
+    const auto reportApp = [](PlatformClient &remote, std::string_view app,
+                               std::string_view component, uint32_t internal = 65536,
+                               uint32_t external = 16384, uint64_t generation = 1) {
+        flint::Writer info;
+        info.text(flint::DeviceProfile);
+        info.text("test-watch");
+        info.n(internal);
+        info.n(external);
+        info.n(64 * 1024, 8);
+        info.text(app);
+        info.text(component);
+        info.n(1700000000, 8);
+        info.n(generation, 8);
+        return PlatformClientTestAccess::reply(
+            remote, flint::Method::info, flint::Error::ok, info.data);
+    };
+    QFile package(QStringLiteral(FLINT_BUDGET_PACKAGE));
+    CHECK(package.open(QIODevice::ReadOnly));
+    const auto file = package.readAll();
+    CHECK(!file.isEmpty());
+    const auto bytes = std::span<const uint8_t>(
+        reinterpret_cast<const uint8_t *>(file.constData()), size_t(file.size()));
+    flint::Writer chunk;
+    chunk.n(bytes.size());
+    chunk.raw(bytes);
+
+    FlintRender::Scene scene;
+    CHECK(scene.add({.kind = FlintRender::Rect,
+        .w = int16_t(scene.width),
+        .h = int16_t(scene.height),
+        .color = FlintRender::rgb(255, 0, 0)}));
+    flint::Bytes frame(FlintRender::MaxEncoded);
+    frame.resize(FlintRender::encode(scene, frame.data(), frame.size()));
+    CHECK(!frame.empty());
+    // Exercise remote resource validation over the simulator queue on all platforms.
+    {
+        PlatformClient remote;
+        Preview remotePreview(&remote);
+        remotePreview.setActive(false);
+        remote.setAutoSyncTime(false);
+        remote.startSimulator();
+        CHECK(waitFor([&] { return remote.packageBudgetKnown(); }));
+        const auto initialRevision = remotePreview.revision();
+        PreviewTestAccess::refreshRemote(remotePreview);
+        CHECK(reportApp(remote, "test.memory-budget", "main"));
+        CHECK(PlatformClientTestAccess::reply(
+            remote, flint::Method::package_read, flint::Error::ok, chunk.data));
+        CHECK(
+            PlatformClientTestAccess::reply(remote, flint::Method::scene, flint::Error::ok, frame));
+        CHECK(remotePreview.revision() == initialRevision);
+        CHECK(reportApp(remote, "test.memory-budget", "main"));
+        CHECK(remotePreview.revision() == initialRevision + 1);
+
+        // A watch-side relaunch between scene and info must discard this frame.
+        PreviewTestAccess::refreshRemote(remotePreview);
+        CHECK(reportApp(remote, "test.memory-budget", "main"));
+        CHECK(
+            PlatformClientTestAccess::reply(remote, flint::Method::scene, flint::Error::ok, frame));
+        CHECK(reportApp(remote, "test.memory-budget", "main", 65536, 16384, 2));
+        CHECK(remotePreview.revision() == initialRevision + 1);
+        CHECK(remotePreview.status() ==
+            Preview::tr("The active screen changed. Waiting for the next frame."));
+
+        // A changed active package on the next poll takes precedence over the previous cache.
+        PreviewTestAccess::refreshRemote(remotePreview);
+        CHECK(reportApp(remote, "", ""));
+        CHECK(
+            PlatformClientTestAccess::reply(remote, flint::Method::scene, flint::Error::ok, frame));
+        CHECK(reportApp(remote, "", ""));
+        CHECK(remotePreview.revision() == initialRevision + 2);
+
+        // Even a valid frame cannot be painted after a failed identity check.
+        PreviewTestAccess::refreshRemote(remotePreview);
+        CHECK(reportApp(remote, "", ""));
+        CHECK(
+            PlatformClientTestAccess::reply(remote, flint::Method::scene, flint::Error::ok, frame));
+        CHECK(PlatformClientTestAccess::reply(remote, flint::Method::info, flint::Error::io_error));
+        CHECK(remotePreview.revision() == initialRevision + 2);
+
+        // The same generation must be revalidated if either reported limit changes.
+        for (const auto limits : {std::pair{65535, 32768}, std::pair{65536, 0}}) {
+            PreviewTestAccess::refreshRemote(remotePreview);
+            CHECK(reportApp(remote, "test.memory-budget", "main", limits.first, limits.second));
+            CHECK(PlatformClientTestAccess::reply(
+                remote, flint::Method::package_read, flint::Error::ok, chunk.data));
+            CHECK(remotePreview.status() == platformError(flint::Error::resource_exhausted));
+            CHECK(remotePreview.revision() == initialRevision + 2);
+        }
+    }
 #ifdef Q_OS_LINUX
     // Exercise the remote path through a real serial connection to a pseudo-terminal.
-    {
+    if (!app.arguments().contains("--simulator-only")) {
         const int master = posix_openpt(O_RDWR | O_NOCTTY);
         CHECK(master >= 0);
         QFile peer;
@@ -175,71 +269,47 @@ int main(int argc, char **argv) {
         // A successful hello can still be followed by a temporary info failure.
         CHECK(PlatformClientTestAccess::reply(remote, flint::Method::info, flint::Error::io_error));
         CHECK(remote.connected() && remote.info().isEmpty());
-        FlintRender::Scene scene;
-        CHECK(scene.add(
-            {.kind = FlintRender::Rect, .w = int16_t(scene.width), .h = int16_t(scene.height),
-                .color = FlintRender::rgb(255, 0, 0)}));
-        flint::Bytes frame(FlintRender::MaxEncoded);
-        frame.resize(FlintRender::encode(scene, frame.data(), frame.size()));
-        CHECK(!frame.empty());
-        CHECK(waitFor([&] {
-            return PlatformClientTestAccess::reply(
-                remote, flint::Method::scene, flint::Error::ok, frame);
-        }));
-        CHECK(remotePreview.revision() == initialRevision + 1);
+        const auto requests = remote.diagnostics().value("requests");
+        remotePreview.refresh();
+        CHECK(remote.diagnostics().value("requests") == requests);
+        CHECK(remotePreview.revision() == initialRevision);
 
         remote.refreshInfo();
-        const auto reportApp = [&](std::string_view app, std::string_view component) {
-            flint::Writer info;
-            info.text(flint::DeviceProfile);
-            info.text("test-watch");
-            info.n(48 * 1024);
-            info.n(0);
-            info.n(64 * 1024, 8);
-            info.text(app);
-            info.text(component);
-            info.n(1700000000, 8);
-            info.n(1, 8);
-            return PlatformClientTestAccess::reply(
-                remote, flint::Method::info, flint::Error::ok, info.data);
-        };
-        CHECK(reportApp("example.counter", "main"));
-        CHECK(remote.connected() && remote.info().value("active") == "example.counter");
+        CHECK(reportApp(remote, "test.memory-budget", "main"));
+        CHECK(remote.connected() && remote.info().value("active") == "test.memory-budget");
 
-        remotePreview.refresh();
+        // First valid info starts polling immediately without a manual Preview refresh.
         CHECK(PlatformClientTestAccess::reply(
             remote, flint::Method::package_read, flint::Error::io_error));
         CHECK(remotePreview.status() == platformError(flint::Error::io_error));
-        CHECK(remotePreview.revision() == initialRevision + 1);
+        CHECK(remotePreview.revision() == initialRevision);
 
-        QFile package(QStringLiteral(FLINT_COUNTER_PACKAGE));
-        CHECK(package.open(QIODevice::ReadOnly));
-        const auto file = package.readAll();
-        CHECK(!file.isEmpty());
-        const auto bytes = std::span<const uint8_t>(
-            reinterpret_cast<const uint8_t *>(file.constData()), size_t(file.size()));
-        flint::Writer chunk;
-        chunk.n(bytes.size());
-        chunk.raw(bytes);
         remotePreview.refresh();
+        CHECK(reportApp(remote, "test.memory-budget", "main"));
         CHECK(PlatformClientTestAccess::reply(
             remote, flint::Method::package_read, flint::Error::ok, chunk.data));
 
-        CHECK(PlatformClientTestAccess::reply(remote, flint::Method::scene, flint::Error::ok, frame));
-        CHECK(remotePreview.revision() == initialRevision + 2);
+        CHECK(
+            PlatformClientTestAccess::reply(remote, flint::Method::scene, flint::Error::ok, frame));
+        CHECK(reportApp(remote, "test.memory-budget", "main"));
+        CHECK(remotePreview.revision() == initialRevision + 1);
         CHECK(remotePreview.image().pixel(4, 4) == qRgb(255, 0, 0));
 
         // Only a successful transfer can make the next refresh reuse the cached package.
         remotePreview.refresh();
-        CHECK(PlatformClientTestAccess::reply(remote, flint::Method::scene, flint::Error::ok, frame));
-        CHECK(remotePreview.revision() == initialRevision + 3);
+        CHECK(reportApp(remote, "test.memory-budget", "main"));
+        CHECK(
+            PlatformClientTestAccess::reply(remote, flint::Method::scene, flint::Error::ok, frame));
+        CHECK(reportApp(remote, "test.memory-budget", "main"));
+        CHECK(remotePreview.revision() == initialRevision + 2);
 
         // The system scene is still available when the watch has no active package.
-        remote.refreshInfo();
-        CHECK(reportApp("", ""));
         remotePreview.refresh();
-        CHECK(PlatformClientTestAccess::reply(remote, flint::Method::scene, flint::Error::ok, frame));
-        CHECK(remotePreview.revision() == initialRevision + 4);
+        CHECK(reportApp(remote, "", ""));
+        CHECK(
+            PlatformClientTestAccess::reply(remote, flint::Method::scene, flint::Error::ok, frame));
+        CHECK(reportApp(remote, "", ""));
+        CHECK(remotePreview.revision() == initialRevision + 3);
     }
 #endif
     puts("Qt preview input, generation, private state, scheduled save and disconnect: passed");

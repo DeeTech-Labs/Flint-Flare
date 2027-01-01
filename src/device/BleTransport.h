@@ -26,7 +26,7 @@ public:
     void open(const QString& id);
     void close();
     bool write(const QByteArray& frame);
-    bool canWrite() const { return m_ready && m_service && m_outgoing.isEmpty(); }
+    bool canWrite() const { return m_ready && m_service && !m_writeAck.isActive() && m_outgoing.isEmpty(); }
 signals:
     void pairingCodeChanged();
     void devicesChanged();
@@ -42,7 +42,9 @@ private:
     void writeNext();
     uint64_t m_generation = 0;
     QByteArray m_outgoing;
-    bool m_writeInFlight = false;
+    friend struct BleTransportTestAccess;
+    void acknowledgeWrite();
+    QTimer m_writeAck;
     BluezDiscoverySession m_bluezDiscovery;
     BluezPairingAgent m_pairingAgent;
     QBluetoothDeviceDiscoveryAgent* m_discovery = nullptr;

@@ -9,6 +9,7 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
+- Update IgniteSDK to `6534eb5` so the simulator reports failed recovery, validates rollback targets before stopping apps, restores the selected theme and language after rollback, and repaints changed images and fonts that reuse resource IDs.
 - Pin IgniteSDK `f73d57a` for a faster slide from the watch face to Apps. The simulator still loads mutable packages on demand.
 - Pin IgniteSDK `b214d7a` for launcher preview and localization fixes. Device adapters can prepare the preview during idle time. Flare keeps its on-demand loading path.
 - Pin IgniteSDK `fb80cbf` for the shared launcher icon validation path. Flare keeps loading icons on demand from its mutable package files.
@@ -49,6 +50,12 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+- Close a stalled Bluetooth session if a fragment write goes unconfirmed, even when the watch has already replied.
+- Check the active package and component before and after fetching a remote frame. Preview discards frames that cross a screen change.
+- Wait for device information before installing or previewing remote packages. Ignite Hub and Preview now check internal and external memory against the connected device's separate limits.
+- Open background service controls in Diagnostics from Ignite Hub. Selecting a service no longer sends a foreground launch command.
+- Keep failures visible across consecutive permission changes and read back the resulting grants. Warnings about unsaved revocations survive rejected changes and permission list refreshes.
+- Sample PC time when dispatching a synchronization request and discard queued writes and status checks when the five-second deadline expires.
 - Deliver queued IPC messages and the low-energy exit notification when a simulated service resumes.
 - Clear the Studio installation result when changing projects, even if the previous build is still running.
 - Prevent a crash when closing Flare during a Studio build.

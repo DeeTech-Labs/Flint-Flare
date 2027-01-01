@@ -1,5 +1,6 @@
 #pragma once
 #include "device/BleTransport.h"
+#include <QDeadlineTimer>
 #include <QObject>
 #include <QSerialPort>
 #include <QTemporaryDir>
@@ -28,6 +29,7 @@ class PlatformClient : public QObject {
     Q_PROPERTY(bool virtualMuted READ virtualMuted NOTIFY changed)
     Q_PROPERTY(bool virtualLowEnergy READ virtualLowEnergy WRITE setVirtualLowEnergy NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
+    Q_PROPERTY(bool packageBudgetKnown READ packageBudgetKnown NOTIFY changed)
     Q_PROPERTY(QVariantMap info READ info NOTIFY changed)
     Q_PROPERTY(QVariantList ports READ ports NOTIFY changed)
     Q_PROPERTY(QVariantList bleDevices READ bleDevices NOTIFY changed)
@@ -82,6 +84,10 @@ public:
     QVariantMap info() const {
         return info_;
     }
+    bool packageBudgetKnown() const {
+        return connected_ && info_.contains("internal") && info_.contains("external");
+    }
+    std::optional<flint::MemoryBudget> packageBudget() const;
     QVariantList ports() const;
     QVariantList bleDevices() const;
     QString pairingCode() const;
@@ -121,6 +127,7 @@ public:
     Q_INVOKABLE void confirmPairing(bool accepted);
     Q_INVOKABLE void disconnectDevice();
     Q_INVOKABLE void refreshInfo();
+    void readInfo(std::function<void(flint::Error)> callback);
     Q_INVOKABLE void syncTime();
     Q_INVOKABLE void setOffset(const QString &minutes);
     Q_INVOKABLE void recover();
@@ -129,6 +136,7 @@ signals:
     void changed();
     void timeSyncChanged();
     void ready();
+    void infoReady();
     void disconnected();
     void failure(const QString &message);
     void simulationSceneChanged();
@@ -140,6 +148,9 @@ private:
     QString timeSyncError_;
     uint64_t timeSyncOperation_{};
     QTimer timeSyncTimeout_;
+    QDeadlineTimer timeSyncDeadline_;
+    bool currentTimeSync(uint64_t operation);
+    void expireTimeSync();
     void pollTimeStatus(uint64_t generation, uint64_t operation);
     void completeTimeSync(bool success, const QString &error = {});
     void resetTimeSync();
@@ -149,7 +160,10 @@ private:
         Callback callback;
         uint64_t queuedAt{};
         uint64_t sentAt{};
+        std::optional<uint64_t> timeSync;
     };
+    void enqueue(flint::Method method, flint::Bytes payload, Callback callback,
+        std::optional<uint64_t> timeSync);
     void refreshBlePolicy();
     bool bleEnabled_{}, blePolicyKnown_{}, blePolicyBusy_{};
     QSerialPort serial_;

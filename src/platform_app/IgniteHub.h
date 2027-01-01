@@ -1,5 +1,6 @@
 #pragma once
 #include "PlatformClient.h"
+#include <QSet>
 #include <QUrl>
 class IgniteHub : public QObject {
     Q_OBJECT
@@ -22,9 +23,7 @@ public:
     QString selected() const {
         return selected_;
     }
-    QString permissionsMessage() const {
-        return permissionsMessage_;
-    }
+    QString permissionsMessage() const;
     bool busy() const {
         return operation_ != Operation::Idle;
     }
@@ -41,7 +40,7 @@ public:
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void select(const QString &id);
     Q_INVOKABLE void install(const QUrl &path);
-    Q_INVOKABLE void launch(const QString &id, const QString &component);
+    Q_INVOKABLE void openComponent(const QString &id, const QString &component);
     Q_INVOKABLE void remove(const QString &id);
     Q_INVOKABLE void rollback(const QString &id);
     Q_INVOKABLE void setRole(int role, const QString &id, const QString &component);
@@ -49,6 +48,7 @@ public:
 signals:
     void changed();
     void packagesChanged();
+    void manageServicesRequested();
 
 private:
     PlatformClient *client_;
@@ -60,10 +60,14 @@ private:
     QByteArray install_;
     uint32_t offset_{};
     uint64_t catalogRequest_{};
-    uint64_t permissionRequest_{};
+    uint64_t permissionSelection_{}, permissionRead_{};
+    unsigned pendingGrants_{};
+    QStringList grantErrors_;
+    QSet<QString> unsavedRevocations_;
     void page(uint32_t offset, uint64_t generation);
     void chunk();
     void packageAction(flint::Method method, flint::Bytes payload);
     void result(flint::Error error);
-    void permissionsRefresh(bool preserveMutationError = false);
+    void resetPermissions();
+    void permissionsRefresh();
 };

@@ -18,6 +18,9 @@ Disabled device Bluetooth needs USB to enable again. Re-pairing cannot fix a con
 
 ## Packages and permissions
 
+Installation in Hub and Studio waits for device information. Use Refresh in Hub if the
+information is missing. Internal and external memory limits apply independently.
+
 Ignite Hub installed tab → Install Ignite → .ignit. Compile JSON first in Studio or
 [SDK CLI](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/APP-QUICKSTART.md).
 Choose a separate `.ignit` output file. Studio rejects attempts to overwrite the project JSON
@@ -33,8 +36,10 @@ be hidden from executable catalog until rebuilt/reinstalled.
 
 Card → Permissions (or permissions tab), select package, review permission/scope, Allow/Revoke,
 confirm and wait for Core. Storage error can mean access denied in RAM while durable revoke
-failed; an old grant may return after reboot. Temperature does not permit humidity/pressure;
-background execution does not grant sensors/Companion/audio/network. Each component declares
+failed. An old grant may return after reboot. For consecutive changes, Hub reads back the
+list after the last reply. A rejected change leaves an unsaved revocation warning visible
+until a successful write or the end of the session. Temperature does not permit humidity/pressure.
+Background execution does not grant sensors/Companion/audio/network. Each component declares
 its own operations despite package grants. Session grants do not survive reconnect/reboot;
 Allow/Revoke supports persistent/session/selected-resource with the shown declared scope;
 there is no arbitrary file/resource picker. Restricted/explicit-action have no generic button,
@@ -43,7 +48,9 @@ values cannot be recalled. [SDK access rules](https://github.com/DeeTech-Labs/Fl
 
 ## Services
 
-Diagnostics → Background services shows actual Core component/instance/state/reason.
+Select Manage service on the package card or open Diagnostics → Background services.
+Opening the panel neither starts a service nor grants access. The panel shows each
+component, instance, state and reason reported by Core.
 Explicitly allow app.background.execute; Start never grants it. Grant sensors separately in
 Ignite Hub, then Start. Denials can be permission/model/energy/memory/quota faults.
 Pause cancels demand/timers, Resume continues; Stop frees the instance; Revoke execution

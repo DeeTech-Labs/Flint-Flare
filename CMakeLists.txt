@@ -67,6 +67,13 @@ file(GLOB_RECURSE FLINT_TRANSLATIONS CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT
 qt_add_resources(flint_flare translations PREFIX "/" FILES ${FLINT_TRANSLATIONS})
 qt_add_shaders(flint_flare atmosphere PREFIX "/shaders" BASE "${CMAKE_CURRENT_SOURCE_DIR}/shaders" FILES shaders/atmosphere.frag shaders/accent.frag)
 if(BUILD_TESTING)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    set(FLINT_BUDGET_PACKAGE "${CMAKE_CURRENT_BINARY_DIR}/memory-budget.ignit")
+    add_custom_command(OUTPUT "${FLINT_BUDGET_PACKAGE}"
+        COMMAND "${Python3_EXECUTABLE}" -B "${FLINT_PLATFORM_DIR}/tools/compile_ignite.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/memory-budget.json" "${FLINT_BUDGET_PACKAGE}"
+        DEPENDS tests/memory-budget.json ${FLINT_COMPILER_SOURCES} VERBATIM)
+    add_custom_target(flare_budget_package DEPENDS "${FLINT_BUDGET_PACKAGE}")
     qt_add_executable(companion_tests
         tests/companion.cpp
         src/platform_app/IgniteHub.cpp src/platform_app/IgniteHub.h
@@ -77,7 +84,9 @@ if(BUILD_TESTING)
         src/device/BluezPairingAgent.cpp src/device/BluezPairingAgent.h)
     target_include_directories(companion_tests PRIVATE src)
     target_link_libraries(companion_tests PRIVATE Flint::Platform Qt6::SerialPort Qt6::Bluetooth)
-    target_compile_definitions(companion_tests PRIVATE FLINT_FLARE_VERSION="${PROJECT_VERSION}"
+    add_dependencies(companion_tests flare_budget_package)
+    target_compile_definitions(companion_tests PRIVATE FLINT_BUDGET_PACKAGE="${FLINT_BUDGET_PACKAGE}"
+        FLINT_FLARE_VERSION="${PROJECT_VERSION}"
         FLINT_MONITOR_PACKAGE="${FLINT_EXAMPLES_DIR}/pc-monitor/sample.ignit")
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_compile_definitions(companion_tests PRIVATE FLINT_BLUEZ_DBUS)
@@ -112,7 +121,9 @@ if(BUILD_TESTING AND FLINT_ENABLE_LUA)
     target_include_directories(preview_input_tests PRIVATE src)
     target_link_libraries(preview_input_tests PRIVATE Flint::Platform
         Qt6::Quick Qt6::SerialPort Qt6::Bluetooth Qt6::Widgets)
+    add_dependencies(preview_input_tests flare_budget_package)
     target_compile_definitions(preview_input_tests PRIVATE
+        FLINT_BUDGET_PACKAGE="${FLINT_BUDGET_PACKAGE}"
         FLINT_FLARE_VERSION="${PROJECT_VERSION}"
         FLINT_COUNTER_PACKAGE="${FLINT_EXAMPLES_DIR}/counter/sample.ignit")
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

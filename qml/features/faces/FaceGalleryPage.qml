@@ -130,13 +130,16 @@ AppPage {
             iconName: "sync"
             text: qsTr("Refresh")
             available: page.canManagePackages
-            onClicked: hub.refresh()
+            onClicked: {
+                if (!client.packageBudgetKnown) client.refreshInfo();
+                hub.refresh();
+            }
         }
         AppButton {
             iconName: "save"
             text: qsTr("Install Ignite")
             primary: true
-            available: page.canManagePackages
+            available: page.canManagePackages && client.packageBudgetKnown
             onClicked: install.open()
         }
     }
@@ -183,8 +186,9 @@ AppPage {
                             required property var modelData
                             spacing: 8
                             AppButton {
-                                text: modelData.type === 3 ? qsTr("Apply theme") : modelData.type === 4 ? qsTr("Use language") : qsTr("Open %1").arg(modelData.id)
-                                iconName: "play"
+                                objectName: modelData.service ? "manageService-" + packageCard.modelData.id + "/" + modelData.id : ""
+                                text: modelData.service ? qsTr("Manage service %1").arg(modelData.id) : modelData.type === 3 ? qsTr("Apply theme") : modelData.type === 4 ? qsTr("Use language") : qsTr("Open %1").arg(modelData.id)
+                                iconName: modelData.service ? "settings" : "play"
                                 available: page.canManagePackages
                                 onClicked: {
                                     if (modelData.type === 3)
@@ -192,7 +196,7 @@ AppPage {
                                     else if (modelData.type === 4)
                                         hub.setRole(5, packageCard.modelData.id, modelData.id);
                                     else
-                                        hub.launch(packageCard.modelData.id, modelData.id);
+                                        hub.openComponent(packageCard.modelData.id, modelData.id);
                                 }
                             }
                             AppButton {

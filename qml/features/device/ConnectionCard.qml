@@ -6,6 +6,7 @@ import Flint.Flare
 AppCard {
     id: card
     required property var session
+    required property bool offline
     implicitHeight: content.implicitHeight + topPadding + bottomPadding
     ColumnLayout {
         id: content
@@ -27,7 +28,7 @@ AppCard {
             AppComboBox {
                 id: ports
                 width: 260
-                model: card.session.ports
+                model: card.offline ? [] : card.session.ports
                 textRole: "label"
                 valueRole: "path"
             }

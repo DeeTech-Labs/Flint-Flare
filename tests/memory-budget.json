@@ -1,0 +1,16 @@
+{
+    "id": "test.memory-budget",
+    "name": "Memory budget",
+    "publisher": "flint",
+    "version": 1,
+    "components": [
+        {
+            "id": "main",
+            "type": "app",
+            "budget": {"internal": 65536, "external": 16384, "instructions": 4096},
+            "capabilities": 1,
+            "permissions": ["ui.render"],
+            "ui": [{"kind": "rect", "w": 280, "h": 240, "color": "theme.background"}]
+        }
+    ]
+}

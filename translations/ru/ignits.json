@@ -1,6 +1,7 @@
 {
     "contexts": {
         "FaceGalleryPage": {
+            "Manage service %1": "Управление службой %1",
             "Market": "Маркет",
             "Watch market": "Маркет часов",
             "Factory packages are included and protected. Install additional faces, themes and bundles from this local catalog.": "Заводские пакеты встроены и защищены. Устанавливайте дополнительные циферблаты, темы и комплекты из этого локального каталога.",
@@ -30,6 +31,8 @@
             "Cannot read Ignit (limit 4 KB)": "Не удалось прочитать игнит (не более 4 КБ)"
         },
         "IgniteHub": {
+            "Refresh device information before installing a package.": "Перед установкой пакета обновите сведения об устройстве.",
+            "Could not save the revocation. Access may return after a restart.": "Не удалось сохранить отзыв разрешения. После перезагрузки доступ может восстановиться.",
             "Waiting for device confirmation…": "Ожидание подтверждения от устройства…",
             "Verifying and activating package…": "Проверка и активация пакета…",
             "Motion sensor": "Датчик движения",
