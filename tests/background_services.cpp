@@ -74,6 +74,13 @@ int main(int argc, char **argv) {
     CHECK(background.policy().value("memoryBytes").toUInt() == 131072);
     CHECK(service(background).value("state").toInt() == 0);
     CHECK(!service(background).value("executeGranted").toBool());
+    int managementRequests = 0;
+    QObject::connect(
+        &hub, &IgniteHub::manageServicesRequested, &hub, [&] { ++managementRequests; });
+    const auto beforeOpen = client.diagnostics().value("requests");
+    hub.openComponent("demo.thermometer-service", "worker");
+    CHECK(managementRequests == 1 && !hub.busy());
+    CHECK(client.diagnostics().value("requests") == beforeOpen);
     background.control(0, "demo.thermometer-service", "worker");
     CHECK(waitFor([&] { return !background.busy(); }));
     CHECK(!service(background).value("executeGranted").toBool());
@@ -128,7 +135,7 @@ int main(int argc, char **argv) {
         service(background).value("generation") == generation);
     CHECK(service(background).value("callbacks").toULongLong() > callbacks);
     CHECK(modelResets == 0); // Counter refreshes preserve delegates and keyboard focus.
-    hub.launch("demo.thermometer-service", "main");
+    hub.openComponent("demo.thermometer-service", "main");
     CHECK(waitFor([&] {
         return !hub.busy() && client.info().value("active") == "demo.thermometer-service";
     }));

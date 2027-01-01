@@ -30,10 +30,8 @@ QString platformError(flint::Error error) {
 PlatformClient::PlatformClient(QObject *parent) : QObject(parent) {
     timeSyncTimeout_.setSingleShot(true);
     timeSyncTimeout_.setInterval(5000);
-    connect(&timeSyncTimeout_, &QTimer::timeout, this, [this] {
-        if (timeSyncBusy())
-            completeTimeSync(false, tr("Time synchronization confirmation timed out"));
-    });
+    timeSyncTimeout_.setTimerType(Qt::PreciseTimer);
+    connect(&timeSyncTimeout_, &QTimer::timeout, this, &PlatformClient::expireTimeSync);
     simulationTick_.setSingleShot(true);
     simulationTick_.setTimerType(Qt::PreciseTimer);
     connect(&simulationTick_, &QTimer::timeout, this, [this] {
@@ -362,7 +360,6 @@ void PlatformClient::startSimulatorNow() {
                 .count());
     };
     p.build_id = "desktop-simulator-v1";
-    p.memory = {48 * 1024, 0, 4096};
     p.monotonic = [this] { return simulationNow(); };
     p.free_storage = [] { return uint64_t(1024 * 1024); };
     core_ = std::make_unique<flint::Core>(
@@ -419,6 +416,10 @@ void PlatformClient::handshake() {
     });
 }
 void PlatformClient::request(flint::Method method, flint::Bytes payload, Callback callback) {
+    enqueue(method, std::move(payload), std::move(callback), std::nullopt);
+}
+void PlatformClient::enqueue(flint::Method method, flint::Bytes payload, Callback callback,
+    std::optional<uint64_t> timeSync) {
     if (closing_) {
         callback(flint::Error::cancelled, {});
         return;
@@ -446,7 +447,7 @@ void PlatformClient::request(flint::Method method, flint::Bytes payload, Callbac
             if (generation == generation_)
                 callback(error, std::move(data));
         },
-        monotonic()};
+        monotonic(), 0, timeSync};
     if (method == flint::Method::companion_sample)
         queue_.push_back(std::move(entry));
     else {
@@ -476,6 +477,18 @@ void PlatformClient::sendNext() {
     }
     auto next = std::make_unique<Pending>(std::move(queue_.front()));
     queue_.pop_front();
+    if (next->timeSync) {
+        // A transport can become writable before the timeout event reaches the Qt event loop.
+        if (!currentTimeSync(*next->timeSync)) {
+            QTimer::singleShot(0, this, &PlatformClient::sendNext);
+            return;
+        }
+        if (method == flint::Method::time_set) {
+            flint::Writer w;
+            w.n(QDateTime::currentSecsSinceEpoch(), 8);
+            next->frame.payload = std::move(w.data);
+        }
+    }
     next->sentAt = monotonic();
     maxQueueMs_ = std::max(maxQueueMs_, next->sentAt - next->queuedAt);
     const auto wire = flint::encodeFrame(next->frame);
@@ -498,6 +511,17 @@ void PlatformClient::sendNext() {
                 (installPending_ && installPending_->frame.id == id);
             if (generation != generation_ || !core_ || !expected)
                 return;
+            // The simulator delivers frames on the next event-loop turn. A timeout may
+            // have overtaken this frame before Core has processed any of it.
+            if (pending_ && pending_->frame.id == id && pending_->timeSync &&
+                !currentTimeSync(*pending_->timeSync)) {
+                if (generation == generation_ && pending_ && pending_->frame.id == id) {
+                    timeout_.stop();
+                    pending_.reset();
+                    sendNext();
+                }
+                return;
+            }
             flint::FrameParser parser;
             parser.feed(wire, [this](flint::Frame frame) {
                 if (auto result = core_->process(frame, session_)) {
@@ -591,10 +615,23 @@ QVariantMap PlatformClient::diagnostics() const {
         {"timeouts", qulonglong(timeouts_)}, {"max_queue_ms", qulonglong(maxQueueMs_)},
         {"max_request_ms", qulonglong(maxRequestMs_)}};
 }
+std::optional<flint::MemoryBudget> PlatformClient::packageBudget() const {
+    if (!packageBudgetKnown())
+        return std::nullopt;
+    // The wire contract reports both memory limits but no instruction limit.
+    return flint::MemoryBudget{info_.value("internal").toUInt(), info_.value("external").toUInt(),
+        flint::Platform{}.memory.instructions};
+}
 void PlatformClient::refreshInfo() {
-    request(flint::Method::info, {}, [this](auto error, auto data) {
-        if (error != flint::Error::ok) {
+    readInfo([this](auto error) {
+        if (error != flint::Error::ok)
             emit failure(platformError(error));
+    });
+}
+void PlatformClient::readInfo(std::function<void(flint::Error)> callback) {
+    request(flint::Method::info, {}, [this, callback = std::move(callback)](auto error, auto data) {
+        if (error != flint::Error::ok) {
+            callback(error);
             return;
         }
         flint::Reader r{data};
@@ -609,11 +646,19 @@ void PlatformClient::refreshInfo() {
         info["epoch"] = qulonglong(r.n(8));
         info["generation"] = qulonglong(r.n(8));
         if (!r.done()) {
-            emit failure("Некорректные сведения устройства");
+            callback(flint::Error::invalid_argument);
             return;
         }
-        info_ = info;
-        emit changed();
+        const bool first = info_.isEmpty();
+        const auto generation = generation_;
+        if (info_ != info) {
+            info_ = std::move(info);
+            emit changed();
+        }
+        if (first && generation == generation_ && connected_)
+            emit infoReady();
+        if (generation == generation_)
+            callback(flint::Error::ok);
     });
 }
 void PlatformClient::refreshBlePolicy() {
@@ -675,9 +720,22 @@ void PlatformClient::resetTimeSync() {
     timeSyncError_.clear();
     emit timeSyncChanged();
 }
+void PlatformClient::expireTimeSync() {
+    if (timeSyncBusy())
+        completeTimeSync(false, tr("Time synchronization confirmation timed out"));
+}
+bool PlatformClient::currentTimeSync(uint64_t operation) {
+    if (!connected_ || !timeSyncBusy() || operation != timeSyncOperation_)
+        return false;
+    if (!timeSyncDeadline_.hasExpired())
+        return true;
+    expireTimeSync();
+    return false;
+}
 void PlatformClient::completeTimeSync(bool success, const QString &error) {
     const auto generation = generation_, operation = timeSyncOperation_;
     timeSyncTimeout_.stop();
+    std::erase_if(queue_, [operation](const auto &entry) { return entry.timeSync == operation; });
     timeSyncState_ = success ? TimeSyncState::Succeeded : TimeSyncState::Failed;
     timeSyncError_ = error;
     emit timeSyncChanged();
@@ -694,54 +752,56 @@ void PlatformClient::syncTime() {
     const auto generation = generation_, operation = ++timeSyncOperation_;
     timeSyncState_ = TimeSyncState::Pending;
     timeSyncError_.clear();
+    timeSyncDeadline_.setRemainingTime(timeSyncTimeout_.interval(), Qt::PreciseTimer);
     timeSyncTimeout_.start();
     emit timeSyncChanged();
-    if (generation != generation_ || operation != timeSyncOperation_ || !connected_)
+    if (!currentTimeSync(operation))
         return;
-    flint::Writer w;
-    w.n(QDateTime::currentSecsSinceEpoch(), 8);
-    request(flint::Method::time_set, w.data, [this, generation, operation](auto error, auto data) {
-        if (generation != generation_ || operation != timeSyncOperation_ || !connected_ ||
-            !timeSyncBusy())
-            return;
-        if (error != flint::Error::ok || !data.empty())
-            completeTimeSync(false,
-                error == flint::Error::ok ? tr("Invalid time status response")
-                                          : platformError(error));
-        else
-            pollTimeStatus(generation, operation);
-    });
+    enqueue(
+        flint::Method::time_set, {},
+        [this, generation, operation](auto error, auto data) {
+            if (!currentTimeSync(operation))
+                return;
+            if (error != flint::Error::ok || !data.empty())
+                completeTimeSync(false,
+                    error == flint::Error::ok ? tr("Invalid time status response")
+                                              : platformError(error));
+            else
+                pollTimeStatus(generation, operation);
+        },
+        operation);
 }
 void PlatformClient::pollTimeStatus(uint64_t generation, uint64_t operation) {
-    if (generation != generation_ || operation != timeSyncOperation_ || !connected_ ||
-        !timeSyncBusy())
+    if (generation != generation_ || !currentTimeSync(operation))
         return;
-    request(flint::Method::time_status, {}, [this, generation, operation](auto error, auto data) {
-        if (generation != generation_ || operation != timeSyncOperation_ || !connected_ ||
-            !timeSyncBusy())
-            return;
-        if (error != flint::Error::ok) {
-            completeTimeSync(false, platformError(error));
-            return;
-        }
-        flint::Reader r{data};
-        const auto epoch = r.n(8), state = r.n(1), reason = r.n(2);
-        if (!r.done() || epoch < 1700000000 || epoch > 4102444800ULL || state > 3 ||
-            ((state == 0 || state == 2) && reason != 0) || (state == 3 && reason == 0)) {
-            completeTimeSync(false, tr("Invalid time status response"));
-            return;
-        }
-        if (state == 1) {
-            QTimer::singleShot(200, this,
-                [this, generation, operation] { pollTimeStatus(generation, operation); });
-        } else if (state == 3) {
-            completeTimeSync(false,
-                tr("Core time updated, but RTC write failed: %1")
-                    .arg(platformError(flint::Error(reason))));
-        } else {
-            completeTimeSync(true);
-        }
-    });
+    enqueue(
+        flint::Method::time_status, {},
+        [this, generation, operation](auto error, auto data) {
+            if (!currentTimeSync(operation))
+                return;
+            if (error != flint::Error::ok) {
+                completeTimeSync(false, platformError(error));
+                return;
+            }
+            flint::Reader r{data};
+            const auto epoch = r.n(8), state = r.n(1), reason = r.n(2);
+            if (!r.done() || epoch < 1700000000 || epoch > 4102444800ULL || state > 3 ||
+                ((state == 0 || state == 2) && reason != 0) || (state == 3 && reason == 0)) {
+                completeTimeSync(false, tr("Invalid time status response"));
+                return;
+            }
+            if (state == 1) {
+                QTimer::singleShot(200, this,
+                    [this, generation, operation] { pollTimeStatus(generation, operation); });
+            } else if (state == 3) {
+                completeTimeSync(false,
+                    tr("Core time updated, but RTC write failed: %1")
+                        .arg(platformError(flint::Error(reason))));
+            } else {
+                completeTimeSync(true);
+            }
+        },
+        operation);
 }
 void PlatformClient::setOffset(const QString &minutes) {
     flint::Writer w;

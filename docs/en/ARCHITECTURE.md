@@ -10,6 +10,14 @@ In the overview, watch settings and diagnostics, `WatchPreview` shows the `flint
 
 `src/device/` contains only the reusable Qt Bluetooth/BlueZ hardware lifecycle. `platform/` is the pinned Flint IgniteSDK submodule containing the portable Core, package manager, Runtime, ResourceManager, event queue, renderer, compiler and contracts. The simulator executes that same Core in an isolated temporary directory.
 
+The first complete `info` reply in a session enables installation and starts active remote Preview. Both use the independent internal and external limits from `info`, the capabilities from `hello` and the SDK default instruction limit, which the device does not transmit. A zero external budget is valid. The Preview cache key includes both memory limits.
+
+The `scene` response carries no package identity. Remote Preview reads `info` before fetching resources and the frame, then checks `info` again before rendering. A change in package, component, generation or either memory limit invalidates the frame and the cached resources. A failed check leaves the last rendered frame in place until the next successful poll.
+
+Hub associates permission writes with the package selection and tracks the read generation separately. After all outstanding writes reply, Hub reads the resulting grants and retains write errors. A failed durable revocation can still block access in memory. The warning stays with the package until Core confirms a successful grants table write via `permission_set` or the session ends.
+
+PC time synchronization has one five-second deadline covering queueing, `time_set` and `time_status`. PlatformClient samples the PC clock at dispatch. BLE waits for the last fragment's write acknowledgement before accepting a new frame. Each fragment has a separate 30-second timer. Missing acknowledgement closes the session even if a command reply arrived earlier. Expiration drops queued synchronization requests. A transmitted command can still take effect, and its late reply cannot confirm a retry.
+
 The complete [shared specification](../../platform/README.md) defines installed formats, consent, transactions, trust and explicit unsupported features.
 
 

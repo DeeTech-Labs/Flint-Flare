@@ -17,7 +17,15 @@ ApplicationWindow {
     readonly property bool wantsPreview: visible && visibility !== Window.Minimized && (section === 0 || section === 1 || section === 4)
     onWantsPreviewChanged: preview.active = wantsPreview
     Component.onCompleted: preview.active = wantsPreview
+    property bool offline: false
     property int section: 0
+    Connections {
+        target: hub
+        function onManageServicesRequested() {
+            app.section = 4;
+            diagnostics.contentItem.contentY = 0;
+        }
+    }
     onClosing: close => {
         if (backgroundAgent.enabled) {
             close.accepted = false;
@@ -172,6 +180,7 @@ ApplicationWindow {
                     FaceGalleryPage { id: gallery; objectName: "igniteHubPage" }
                     CompanionPage {}
                     DiagnosticsPage {
+                        id: diagnostics
                         session: client
                         presentation: presentation
                     }
@@ -181,6 +190,7 @@ ApplicationWindow {
                     }
                     AppPage {
                         ConnectionCard {
+                            offline: app.offline
                             session: client
                             Layout.fillWidth: true
                         }

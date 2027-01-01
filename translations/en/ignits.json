@@ -1,6 +1,7 @@
 {
     "contexts": {
         "FaceGalleryPage": {
+            "Manage service %1": "Manage service %1",
             "Market": "Market",
             "Watch market": "Watch market",
             "Factory packages are included and protected. Install additional faces, themes and bundles from this local catalog.": "Factory packages are included and protected. Install additional faces, themes and bundles from this local catalog.",
@@ -30,6 +31,8 @@
             "Cannot read Ignit (limit 4 KB)": "Cannot read Ignit (limit 4 KB)"
         },
         "IgniteHub": {
+            "Refresh device information before installing a package.": "Refresh device information before installing a package.",
+            "Could not save the revocation. Access may return after a restart.": "Could not save the revocation. Access may return after a restart.",
             "Waiting for device confirmation…": "Waiting for device confirmation…",
             "Verifying and activating package…": "Verifying and activating package…",
             "Motion sensor": "Motion sensor",

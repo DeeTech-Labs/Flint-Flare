@@ -42,7 +42,11 @@ snapshots не используются вместо генерации. Ста�
 ## Offline и UI-проверки
 
 CTest desktop_offline запускает настоящее QML приложение с временным Simulator, без
-подключения USB/BLE. Для ручного smoke/capture задайте `QT_QPA_PLATFORM=offscreen` и
+подключения USB/BLE и без перечисления портов. Для отдельных проверок на Linux
+запустите `companion_tests --simulator-only` и `preview_input_tests --simulator-only`
+из каталога сборки. Этот режим пропускает сценарии с псевдотерминалом и проверку
+недоступности Bluetooth. Обычный CTest сохраняет полный набор.
+Для ручного smoke/capture задайте `QT_QPA_PLATFORM=offscreen` и
 `QT_QUICK_BACKEND=software` (в PowerShell `$env:ИМЯ='значение'`), затем:
 
 ```sh

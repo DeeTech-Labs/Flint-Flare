@@ -2,6 +2,7 @@
 #include "platform_app/IgniteHub.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -23,7 +24,22 @@
             return 1;                                                                              \
         }                                                                                          \
     } while (false)
+struct BleTransportTestAccess {
+    static void waitForAck(BleTransport &transport, int milliseconds) {
+        transport.m_writeAck.start(milliseconds);
+    }
+    static bool awaitingAck(const BleTransport &transport) {
+        return transport.m_writeAck.isActive();
+    }
+    static void acknowledge(BleTransport &transport) {
+        transport.acknowledgeWrite();
+    }
+};
 struct PlatformClientTestAccess {
+    static BleTransport &transport(PlatformClient &client) {
+        client.ensureBle();
+        return *client.ble_;
+    }
     static void receive(PlatformClient &client, const flint::Frame &frame) {
         const auto bytes = flint::encodeFrame(frame);
         client.receive(QByteArray(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
@@ -50,6 +66,26 @@ struct PlatformClientTestAccess {
         const auto bytes = flint::encodeFrame(frame);
         client.receive(
             QByteArray(reinterpret_cast<const char *>(bytes.data()), bytes.size()), true);
+    }
+    static void dispatch(PlatformClient &client) {
+        client.sendNext();
+    }
+    static bool pending(const PlatformClient &client, flint::Method method) {
+        return client.pending_ && client.pending_->frame.method == method;
+    }
+    static bool queued(const PlatformClient &client, flint::Method method) {
+        return std::any_of(client.queue_.begin(), client.queue_.end(),
+            [method](const auto &entry) { return entry.frame.method == method; });
+    }
+    static uint64_t sentEpoch(const PlatformClient &client) {
+        flint::Reader reader{client.pending_->frame.payload};
+        const auto epoch = reader.n(8);
+        return reader.done() ? epoch : 0;
+    }
+    static void expireSync(PlatformClient &client, bool deliverTimer) {
+        client.timeSyncDeadline_.setRemainingTime(0);
+        if (deliverTimer)
+            QMetaObject::invokeMethod(&client.timeSyncTimeout_, "timeout", Qt::DirectConnection);
     }
     static void expireRequest(PlatformClient &client) {
         QMetaObject::invokeMethod(&client.timeout_, "timeout", Qt::DirectConnection);
@@ -81,7 +117,7 @@ int main(int argc, char **argv) {
 
 #ifdef Q_OS_LINUX
     // A pseudo-terminal exercises the real USB handoff without a watch or a BLE scan.
-    {
+    if (!app.arguments().contains("--simulator-only")) {
         const int master = posix_openpt(O_RDWR | O_NOCTTY);
         CHECK(master >= 0);
         QFile peer;
@@ -169,6 +205,95 @@ int main(int argc, char **argv) {
         CHECK(!retryStatus.isEmpty() && client.status() == retryStatus);
         CHECK(staleDisconnects == 0 && failures == 0);
         CHECK(waitFor([&] { return client.connected() && !client.info().isEmpty(); }));
+    }
+    // An early protocol reply stops the request timer, not the final BLE write timeout.
+    {
+        using Ble = BleTransportTestAccess;
+        using Access = PlatformClientTestAccess;
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        client.startSimulator();
+        CHECK(waitFor([&] { return client.packageBudgetKnown() && !Access::waiting(client); }));
+        auto &transport = Access::transport(client);
+        int writable = 0;
+        QObject::connect(&transport, &BleTransport::writable, &client, [&] { ++writable; });
+        Ble::waitForAck(transport, 30000);
+        Ble::acknowledge(transport);
+        CHECK(writable == 1 && !Ble::awaitingAck(transport));
+
+        client.request(flint::Method::info, {}, [](auto, auto) {});
+        Ble::waitForAck(transport, 10);
+        Access::reply(client, flint::Error::ok);
+        CHECK(!Access::waiting(client) && Ble::awaitingAck(transport));
+        CHECK(waitFor([&] { return !client.connected(); }));
+        CHECK(client.status() == BleTransport::tr("Bluetooth write acknowledgement timed out."));
+        Ble::acknowledge(transport);
+        CHECK(writable == 1 && !Ble::awaitingAck(transport));
+    }
+    // A busy transport must not freeze the PC time at enqueue or dispatch expired work.
+    {
+        using Access = PlatformClientTestAccess;
+        using enum flint::Method;
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        client.startSimulator();
+        CHECK(waitFor([&] { return client.packageBudgetKnown() && !Access::waiting(client); }));
+        const auto hold = [&] { client.request(info, {}, [](auto, auto) {}); };
+        const auto release = [&] {
+            Access::reply(client, flint::Error::ok);
+            Access::dispatch(client);
+        };
+        hold();
+        const auto queuedAt = QDateTime::currentSecsSinceEpoch();
+        client.syncTime();
+        CHECK(Access::queued(client, time_set));
+        QThread::msleep(1050);
+        const auto beforeSend = QDateTime::currentSecsSinceEpoch();
+        release();
+        CHECK(Access::pending(client, time_set));
+        CHECK(Access::sentEpoch(client) >= uint64_t(beforeSend) && beforeSend > queuedAt);
+        CHECK(Access::sentEpoch(client) <= uint64_t(QDateTime::currentSecsSinceEpoch()));
+
+        // Delay the status request behind another command and expire it in the queue.
+        hold();
+        Access::reply(client, flint::Error::ok);
+        CHECK(Access::pending(client, info) && Access::queued(client, time_status));
+        Access::expireSync(client, true);
+        CHECK(!Access::queued(client, time_status));
+        release();
+        CHECK(!Access::waiting(client) && !client.timeSyncError().isEmpty());
+
+        for (const bool deliverTimer : {false, true}) {
+            hold();
+            client.syncTime();
+            hold();
+            CHECK(Access::queued(client, time_set));
+            Access::expireSync(client, deliverTimer);
+            if (deliverTimer)
+                CHECK(!Access::queued(client, time_set));
+            release();
+            Access::dispatch(client);
+            CHECK(!client.timeSyncBusy() && !client.timeSyncError().isEmpty());
+            CHECK(Access::pending(client, info)); // Unrelated work survives cancellation.
+            release();
+            CHECK(!Access::waiting(client));
+        }
+        // In the simulator an event-loop turn still separates encoding from delivery.
+        const auto epochFile =
+            QString::fromStdString(client.simulator()->packages().root()) + "/epoch";
+        CHECK(!QFile::exists(epochFile));
+        client.syncTime();
+        Access::expireSync(client, false);
+        CHECK(waitFor([&] { return !Access::waiting(client); }));
+        CHECK(!QFile::exists(epochFile) && !client.timeSyncError().isEmpty());
+
+        client.syncTime();
+        Access::expireSync(client, true);
+        client.syncTime();
+        release(); // The late ACK belongs to the first attempt.
+        CHECK(Access::pending(client, time_set) && !Access::queued(client, time_status));
+        CHECK(waitFor([&] { return client.timeSynced(); }));
+        CHECK(QFile::exists(epochFile));
     }
     // Synchronization is acknowledged, deduplicated, and scoped to the connection.
     {
@@ -283,6 +408,47 @@ int main(int argc, char **argv) {
         CHECK(hub.permissions().isEmpty());
         permissionClient.disconnectDevice();
     }
+    // The package requires more than 48 KiB internally and a separate external allocation.
+    {
+        using Access = PlatformClientTestAccess;
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        IgniteHub hub(&client);
+        const auto package = QUrl::fromLocalFile(QStringLiteral(FLINT_BUDGET_PACKAGE));
+        bool blocked = false;
+        QObject::connect(&client, &PlatformClient::ready, &hub, [&] {
+            const auto requests = client.diagnostics().value("requests");
+            hub.install(package);
+            blocked = !client.packageBudgetKnown() && !hub.busy() && !hub.message().isEmpty() &&
+                client.diagnostics().value("requests") == requests;
+        });
+        client.startSimulator();
+        CHECK(waitFor([&] { return client.packageBudgetKnown() && !Access::waiting(client); }));
+        CHECK(blocked);
+        const auto report = [&](unsigned internal, unsigned external) {
+            flint::Writer info;
+            info.text(flint::DeviceProfile);
+            info.text("test-device");
+            info.n(internal);
+            info.n(external);
+            info.n(1024 * 1024, 8);
+            info.text("");
+            info.text("");
+            info.n(1700000000, 8);
+            info.n(1, 8);
+            client.refreshInfo();
+            Access::reply(client, flint::Error::ok, info.data);
+            hub.install(package);
+        };
+        report(65535, 1048576);
+        CHECK(!hub.busy() && hub.message() == platformError(flint::Error::resource_exhausted));
+        report(65536, 0);
+        CHECK(!hub.busy() && hub.message() == platformError(flint::Error::resource_exhausted));
+        report(65536, 16384);
+        CHECK(hub.installing() && Access::pending(client, flint::Method::install_begin));
+        client.disconnectDevice();
+        CHECK(!client.packageBudgetKnown());
+    }
     // A package action must not finish a transfer on behalf of install_commit.
     {
         PlatformClient packageClient;
@@ -299,7 +465,7 @@ int main(int argc, char **argv) {
         hub.install(package);
         CHECK(hub.busy() && hub.installing());
         const auto duringInstall = requests();
-        hub.launch("system.clock", "main");
+        hub.openComponent("system.clock", "main");
         hub.setRole(1, "system.clock", "main");
         hub.rollback("example.pc-monitor");
         hub.remove("example.pc-monitor");
@@ -309,7 +475,7 @@ int main(int argc, char **argv) {
         CHECK(afterActions == duringInstall);
 
         // Conversely, installation cannot start until a pending action replies.
-        hub.launch("example.pc-monitor", "main");
+        hub.openComponent("example.pc-monitor", "main");
         CHECK(hub.busy() && !hub.installing());
         const auto duringLaunch = requests();
         hub.install(package);
@@ -354,14 +520,38 @@ int main(int argc, char **argv) {
         hub.grant("companion.pc.metrics", "cpu,ram", true);
         CHECK(waitFor([&] { return idle() && metricsAccess().toBool(); }));
 
+        // Both replies belong to this selection, even when a catalog refresh is interleaved.
+        hub.grant("test.undeclared", "", true);
+        hub.refresh();
+        hub.grant("companion.pc.metrics", "cpu,ram", false);
+        CHECK(waitFor(idle));
+        CHECK(hub.permissionsMessage() == platformError(flint::Error::permission_denied));
+        CHECK(metricsAccess().isValid() && !metricsAccess().toBool());
+        hub.grant("companion.pc.metrics", "cpu,ram", true);
+        hub.grant("test.undeclared", "", true);
+        CHECK(waitFor(idle));
+        CHECK(hub.permissionsMessage() == platformError(flint::Error::permission_denied));
+        CHECK(metricsAccess().toBool());
+
         // Block atomic persistence in this simulator only, without deleting its saved grant.
         const auto block = QString::fromStdString(packages.root()) + "/grants.bin.tmp";
         CHECK(QDir().mkpath(block));
+        const auto warning =
+            IgniteHub::tr("Could not save the revocation. Access may return after a restart.");
+        hub.grant("companion.pc.metrics", "cpu,ram", true);
         hub.grant("companion.pc.metrics", "cpu,ram", false);
-        CHECK(waitFor([&] {
-            return idle() && hub.permissionsMessage() == platformError(flint::Error::io_error);
-        }));
+        PlatformClientTestAccess::reply(permissionClient, flint::Error::ok);
+        CHECK(waitFor([&] { return idle() && hub.permissionsMessage() == warning; }));
         CHECK(metricsAccess().isValid() && !metricsAccess().toBool());
+
+        // A rejected change does not persist the grants table, even after a full refresh.
+        hub.grant("test.undeclared", "", true);
+        CHECK(waitFor(idle));
+        CHECK(hub.permissionsMessage().contains(warning));
+        CHECK(hub.permissionsMessage().contains(platformError(flint::Error::permission_denied)));
+        hub.select(QString::fromStdString(installed));
+        CHECK(waitFor(idle));
+        CHECK(hub.permissionsMessage() == warning);
 
         // A failed readback leaves access unknown and never conceals the revocation error.
         hub.grant("companion.pc.metrics", "cpu,ram", false);
@@ -370,7 +560,13 @@ int main(int argc, char **argv) {
         CHECK(PlatformClientTestAccess::waiting(permissionClient));
         PlatformClientTestAccess::reply(permissionClient, flint::Error::source_unavailable);
         CHECK(hub.permissions().isEmpty());
-        CHECK(hub.permissionsMessage() == platformError(flint::Error::io_error));
+        CHECK(hub.permissionsMessage().contains(warning));
+        CHECK(hub.permissionsMessage().contains(platformError(flint::Error::source_unavailable)));
+        CHECK(QDir().rmdir(block));
+        hub.grant("companion.pc.metrics", "cpu,ram", false);
+        CHECK(waitFor(idle));
+        CHECK(hub.permissionsMessage() == platformError(flint::Error::ok));
+        CHECK(metricsAccess().isValid() && !metricsAccess().toBool());
     }
     PlatformClient client;
     CompanionService companion(&client);
@@ -520,7 +716,7 @@ int main(int argc, char **argv) {
     CHECK(client.diagnostics().value("session_close_timeouts").toULongLong() == 1);
 #ifdef Q_OS_LINUX
     // A missing Bluetooth bus must not close an otherwise functioning watch session.
-    {
+    if (!app.arguments().contains("--simulator-only")) {
         const auto unavailableBus = QByteArray("unix:path=") +
             QFile::encodeName(preferences.filePath("no-bluetooth-bus"));
         CHECK(qputenv("DBUS_SYSTEM_BUS_ADDRESS", unavailableBus));

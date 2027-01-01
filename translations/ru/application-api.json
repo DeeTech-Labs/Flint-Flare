@@ -1,6 +1,7 @@
 {
     "contexts": {
         "Preview": {
+            "The active screen changed. Waiting for the next frame.": "Экран на часах изменился. Ожидание следующего кадра.",
             "Shared Ignite Renderer": "Общий Ignite Renderer",
             "Invalid scene": "Некорректная сцена",
             "This application does not accept input.": "Это приложение не принимает ввод."

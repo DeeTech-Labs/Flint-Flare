@@ -13,10 +13,9 @@ IgniteHub::IgniteHub(PlatformClient *client) : client_(client) {
         offset_ = 0;
         progress_ = 0;
         packages_.clear();
-        permissions_.clear();
+        unsavedRevocations_.clear();
         selected_.clear();
-        permissionsMessage_.clear();
-        ++permissionRequest_;
+        resetPermissions();
         emit changed();
     });
 }
@@ -97,7 +96,9 @@ void IgniteHub::page(uint32_t offset, uint64_t generation) {
                 for (unsigned j = 0; j < componentCount; ++j) {
                     QVariantMap c;
                     c["id"] = QString::fromStdString(r.text(64));
-                    c["type"] = int(r.n(2));
+                    const auto type = flint::Component(r.n(2));
+                    c["type"] = int(type);
+                    c["service"] = type == flint::Component::service;
                     c["role"] = int(r.n(1));
                     components.append(c);
                 }
@@ -118,36 +119,47 @@ void IgniteHub::page(uint32_t offset, uint64_t generation) {
                     return entry.toMap().value("id").toString() == selected_;
                 })) {
                 selected_.clear();
-                permissionsMessage_.clear();
-                permissions_.clear();
-                ++permissionRequest_;
+                resetPermissions();
             }
             emit changed();
             if (!selected_.isEmpty())
                 permissionsRefresh();
         });
 }
-void IgniteHub::select(const QString &id) {
-    selected_ = id;
+QString IgniteHub::permissionsMessage() const {
+    if (!unsavedRevocations_.contains(selected_))
+        return permissionsMessage_;
+    const auto warning = tr("Could not save the revocation. Access may return after a restart.");
+    return permissionsMessage_.isEmpty() ? warning : warning + '\n' + permissionsMessage_;
+}
+void IgniteHub::resetPermissions() {
+    ++permissionSelection_;
+    ++permissionRead_;
+    pendingGrants_ = 0;
+    grantErrors_.clear();
     permissions_.clear();
     permissionsMessage_.clear();
+}
+void IgniteHub::select(const QString &id) {
+    selected_ = id;
+    resetPermissions();
     emit changed();
     permissionsRefresh();
 }
-void IgniteHub::permissionsRefresh(bool preserveMutationError) {
-    if (!client_->connected() || selected_.isEmpty())
+void IgniteHub::permissionsRefresh() {
+    if (!client_->connected() || selected_.isEmpty() || pendingGrants_)
         return;
     auto selected = selected_;
-    const auto generation = ++permissionRequest_;
+    const auto generation = ++permissionRead_;
     flint::Writer w;
     w.text(selected.toStdString());
     client_->request(flint::Method::permissions_get, w.data,
-        [this, selected, generation, preserveMutationError](auto error, auto bytes) {
-            if (generation != permissionRequest_ || selected != selected_)
+        [this, selected, generation](auto error, auto bytes) {
+            if (generation != permissionRead_ || selected != selected_)
                 return;
-            const auto readFailed = [this, preserveMutationError](flint::Error readError) {
+            const auto readFailed = [this](flint::Error readError) {
                 permissions_.clear();
-                if (!preserveMutationError)
+                if (grantErrors_.isEmpty())
                     permissionsMessage_ = platformError(readError);
                 emit changed();
             };
@@ -181,27 +193,55 @@ void IgniteHub::permissionsRefresh(bool preserveMutationError) {
 void IgniteHub::grant(const QString &name, const QString &scope, bool enabled) {
     if (!client_->connected() || selected_.isEmpty())
         return;
-    const auto generation = permissionRequest_;
+    // Writes belong to the selection. A new read must never invalidate a write result.
+    const auto selection = permissionSelection_;
+    ++permissionRead_;
+    if (pendingGrants_++ == 0) {
+        grantErrors_.clear();
+        permissionsMessage_.clear();
+    }
     flint::Writer w;
     w.text(selected_.toStdString());
     w.text(name.toStdString());
     w.text(scope.toStdString());
     w.n(enabled, 1);
-    client_->request(flint::Method::permission_set, w.data, [this, generation](auto e, auto) {
-        if (generation != permissionRequest_)
-            return;
-        permissionsMessage_ = platformError(e);
-        const bool failed = e != flint::Error::ok;
-        // A failed durable revoke still changes the active grant. Never reuse the old snapshot.
-        if (failed)
-            permissions_.clear();
-        permissionsRefresh(failed);
-        emit changed();
-    });
+    client_->request(flint::Method::permission_set, w.data,
+        [this, selection, enabled, package = selected_](auto e, auto) {
+            // Core persists the entire grants table on a successful permission_set.
+            // Rejection before persistence says nothing about an earlier failed revocation.
+            const bool unsaved = !enabled && e == flint::Error::io_error;
+            if (unsaved)
+                unsavedRevocations_.insert(package);
+            else if (e == flint::Error::ok)
+                unsavedRevocations_.clear();
+            if (selection != permissionSelection_)
+                return;
+            if (e != flint::Error::ok) {
+                // A failed durable revoke still changes the active grant.
+                permissions_.clear();
+                const auto error = platformError(e);
+                if (!unsaved && !grantErrors_.contains(error))
+                    grantErrors_.append(error);
+            }
+            --pendingGrants_;
+            permissionsMessage_ = grantErrors_.join('\n');
+            if (!pendingGrants_) {
+                if (grantErrors_.isEmpty() && !unsavedRevocations_.contains(selected_))
+                    permissionsMessage_ = platformError(flint::Error::ok);
+                permissionsRefresh();
+            }
+            emit changed();
+        });
 }
 void IgniteHub::install(const QUrl &url) {
     if (busy() || !client_->connected())
         return;
+    const auto budget = client_->packageBudget();
+    if (!budget) {
+        message_ = tr("Refresh device information before installing a package.");
+        emit changed();
+        return;
+    }
     QFile file(url.toLocalFile());
     if (!url.isLocalFile() || !file.open(QIODevice::ReadOnly) || file.size() < 64 ||
         file.size() > flint::MaxPackageBytes) {
@@ -216,8 +256,7 @@ void IgniteHub::install(const QUrl &url) {
         return;
     auto error = package.open(input.source());
     if (error == flint::Error::ok)
-        error = flint::validateApplication(
-            package, manifest, {48 * 1024, 0, 4096}, client_->capabilities());
+        error = flint::validateApplication(package, manifest, *budget, client_->capabilities());
     if (error != flint::Error::ok) {
         message_ = platformError(error);
         emit changed();
@@ -289,11 +328,28 @@ void IgniteHub::packageAction(flint::Method method, flint::Bytes payload) {
     if (busy())
         emit changed();
 }
-void IgniteHub::launch(const QString &id, const QString &component) {
-    flint::Writer w;
-    w.text(id.toStdString());
-    w.text(component.toStdString());
-    packageAction(flint::Method::launch, std::move(w.data));
+void IgniteHub::openComponent(const QString &id, const QString &component) {
+    if (busy() || !client_->connected())
+        return;
+    for (const auto &entry : std::as_const(packages_)) {
+        const auto package = entry.toMap();
+        if (package.value("id") != id)
+            continue;
+        for (const auto &item : package.value("components").toList()) {
+            const auto row = item.toMap();
+            if (row.value("id") != component)
+                continue;
+            if (row.value("service").toBool()) {
+                emit manageServicesRequested();
+                return;
+            }
+            flint::Writer w;
+            w.text(id.toStdString());
+            w.text(component.toStdString());
+            packageAction(flint::Method::launch, std::move(w.data));
+            return;
+        }
+    }
 }
 void IgniteHub::remove(const QString &id) {
     flint::Writer w;

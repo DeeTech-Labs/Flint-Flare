@@ -10,17 +10,22 @@ Preview::Preview(PlatformClient *client)
         if (pollingActive_ && !busy_)
             refresh();
     });
-    connect(client, &PlatformClient::ready, this, [this] {
-        if (pollingActive_) {
-            if (!client_->simulated())
-                timer_.start(1000);
+    connect(client, &PlatformClient::infoReady, this, [this] {
+        if (!pollingActive_)
+            return;
+        if (client_->simulated()) {
             refresh();
+        } else {
+            timer_.start(1000);
+            if (!busy_) {
+                busy_ = true;
+                prepareRemote();
+            }
         }
     });
     connect(client, &PlatformClient::disconnected, this, [this] {
         timer_.stop();
         busy_ = false;
-        resourceKey_.clear();
         clearResources();
         image_.fill(QColor("#080d18"));
         ++revision_;
@@ -30,31 +35,56 @@ Preview::Preview(PlatformClient *client)
 void Preview::refresh() {
     if (!client_->connected() || busy_)
         return;
-    if (client_->simulated()) {
-        busy_ = true;
-        scene();
+    if (auto *core = client_->simulator()) {
+        FlintRender::Scene scene;
+        const auto error = core->scene(scene);
+        busy_ = false;
+        if (error == flint::Error::ok) {
+            paint(scene);
+            status_ = tr("Shared Ignite Renderer");
+            ++revision_;
+        } else
+            status_ = platformError(error);
+        emit changed();
         return;
     }
-    const auto info = client_->info();
-    const auto active = info.value("active").toString();
-    const auto component = info.value("component").toString();
+    refreshRemote();
+}
+void Preview::refreshRemote() {
+    if (!client_->packageBudgetKnown())
+        return;
     busy_ = true;
-    if (active.isEmpty() || component.isEmpty()) {
-        resourceKey_.clear();
+    client_->readInfo([this](flint::Error error) {
+        if (error != flint::Error::ok)
+            downloadFailed(error);
+        else
+            prepareRemote();
+    });
+}
+Preview::SceneKey Preview::sceneKey() const {
+    const auto info = client_->info();
+    return {info.value("active").toString(), info.value("component").toString(),
+        info.value("generation").toULongLong(), info.value("internal").toUInt(),
+        info.value("external").toUInt()};
+}
+void Preview::prepareRemote() {
+    const auto key = sceneKey();
+    if (key != resourceKey_)
         clearResources();
-        scene();
+    if (resourceKey_ || key.package.isEmpty() || key.component.isEmpty()) {
+        scene(key);
         return;
     }
-    const auto key = active + "/" + component + "/" + info.value("generation").toString();
-    if (key == resourceKey_) {
-        scene();
-        return;
-    }
-    resourceKey_.clear();
     download_.clear();
     total_ = 0;
-    clearResources();
     download(key);
+}
+void Preview::discardScene() {
+    clearResources();
+    download_.clear();
+    busy_ = false;
+    status_ = tr("The active screen changed. Waiting for the next frame.");
+    emit changed();
 }
 void Preview::downloadFailed(flint::Error error) {
     download_.clear();
@@ -62,13 +92,17 @@ void Preview::downloadFailed(flint::Error error) {
     status_ = platformError(error);
     emit changed();
 }
-void Preview::download(const QString &key) {
+void Preview::download(const SceneKey &key) {
     flint::Writer w;
-    w.text(key.section('/', 0, 0).toStdString());
+    w.text(key.package.toStdString());
     w.n(download_.size());
     client_->request(flint::Method::package_read, w.data, [this, key](auto error, auto bytes) {
         if (error != flint::Error::ok) {
             downloadFailed(error);
+            return;
+        }
+        if (sceneKey() != key) {
+            discardScene();
             return;
         }
         flint::Reader r{bytes};
@@ -103,12 +137,15 @@ void Preview::download(const QString &key) {
         auto error2 = resourceFile_.open(path.toStdString())
             ? resourcePackage_.open(resourceFile_.source())
             : flint::Error::io_error;
-        if (error2 == flint::Error::ok)
-            error2 = flint::validateApplication(resourcePackage_, manifest,
-                {48 * 1024, 4 * 1024 * 1024, 4096}, client_->capabilities());
-        const auto component = key.section('/', 1, 1).toStdString();
+        if (error2 == flint::Error::ok) {
+            const auto budget = client_->packageBudget();
+            error2 = budget ? flint::validateApplication(
+                                  resourcePackage_, manifest, *budget, client_->capabilities())
+                            : flint::Error::invalid_state;
+        }
+        const auto component = key.component.toStdString();
         if (error2 == flint::Error::ok &&
-            (manifest.id != key.section('/', 0, 0).toStdString() ||
+            (manifest.id != key.package.toStdString() ||
                 std::none_of(manifest.components.begin(), manifest.components.end(),
                     [&](const auto &entry) { return entry.id == component; })))
             error2 = flint::Error::invalid_package;
@@ -120,40 +157,37 @@ void Preview::download(const QString &key) {
         resources_.bind(&resourcePackage_);
         resourceKey_ = key;
         download_.clear();
-        scene();
+        scene(key);
     });
 }
-void Preview::scene() {
-    if (auto *core = client_->simulator()) {
-        FlintRender::Scene scene;
-        const auto error = core->scene(scene);
-        busy_ = false;
-        if (error == flint::Error::ok) {
-            paint(scene);
-            status_ = tr("Shared Ignite Renderer");
-            ++revision_;
-        } else
-            status_ = platformError(error);
-        emit changed();
-        return;
-    }
-    client_->request(flint::Method::scene, {}, [this](auto error, auto bytes) {
-        busy_ = false;
+void Preview::scene(const SceneKey &key) {
+    client_->request(flint::Method::scene, {}, [this, key](auto error, auto bytes) {
         if (error != flint::Error::ok) {
-            status_ = platformError(error);
-            emit changed();
+            downloadFailed(error);
             return;
         }
-        FlintRender::Scene s;
-        if (!FlintRender::decode(bytes.data(), bytes.size(), s)) {
-            status_ = tr("Invalid scene");
+        // A scene has no package identity on the wire. Never render it against resources
+        // from a different component or generation, even if the switch occurred mid-transfer.
+        client_->readInfo([this, key, bytes = std::move(bytes)](flint::Error result) {
+            if (result != flint::Error::ok) {
+                downloadFailed(result);
+                return;
+            }
+            if (key != sceneKey()) {
+                discardScene();
+                return;
+            }
+            busy_ = false;
+            FlintRender::Scene scene;
+            if (FlintRender::decode(bytes.data(), bytes.size(), scene)) {
+                paint(scene);
+                status_ = tr("Shared Ignite Renderer");
+                ++revision_;
+            } else {
+                status_ = tr("Invalid scene");
+            }
             emit changed();
-            return;
-        }
-        paint(s);
-        status_ = tr("Shared Ignite Renderer");
-        ++revision_;
-        emit changed();
+        });
     });
 }
 void Preview::paint(const FlintRender::Scene &scene) {
@@ -212,6 +246,7 @@ void Preview::setActive(bool active) {
 }
 
 void Preview::clearResources() {
+    resourceKey_.reset();
     resources_.bind(nullptr);
     resourcePackage_.close();
     resourceFile_.close();

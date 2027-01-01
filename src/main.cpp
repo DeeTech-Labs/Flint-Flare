@@ -81,6 +81,7 @@ int main(int argc, char **argv) {
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    engine.setInitialProperties({{"offline", args.isSet("smoke")}});
     engine.loadFromModule("Flint.Flare", "Main");
     QObject::connect(&backgroundAgent, &BackgroundAgent::showWindow, &engine, [&engine] {
         if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0))) {
@@ -99,7 +100,7 @@ int main(int argc, char **argv) {
             return 1;
         window->setWidth(1320);
         window->setHeight(1000);
-        window->setProperty("section", 4);
+        window->setProperty("section", 2);
         QObject::connect(&client, &PlatformClient::failure, &app, [&](const QString &message) {
             fprintf(stderr, "Background UI: %s\n", qPrintable(message));
             app.exit(2);
@@ -125,9 +126,32 @@ int main(int argc, char **argv) {
                 state->phase = 1;
                 hub.install(QUrl::fromLocalFile(args.value("background-package")));
                 return;
-            case 1:
-                if (hub.busy() || hub.progress() != 1 || backgroundServices.busy() ||
-                    worker.empty())
+            case 1: {
+                if (hub.busy() || hub.progress() != 1)
+                    return;
+                // Repeater delegates are visual children, not necessarily QObject children.
+                const auto findAction = [](auto &&find, QQuickItem *item) -> QQuickItem * {
+                    if (item->objectName() == "manageService-demo.thermometer-service/worker")
+                        return item;
+                    for (auto *child : item->childItems())
+                        if (auto *action = find(find, child))
+                            return action;
+                    return nullptr;
+                };
+                auto *action = findAction(findAction, window->contentItem());
+                if (!action)
+                    return;
+                if (!action->isEnabled() || !QMetaObject::invokeMethod(action, "clicked") ||
+                    window->property("section").toInt() != 4 || hub.busy()) {
+                    fprintf(stderr, "Hub service action did not open Diagnostics\n");
+                    app.exit(6);
+                    return;
+                }
+                state->phase = 7;
+                return;
+            }
+            case 7:
+                if (backgroundServices.busy() || worker.empty())
                     return;
                 state->phase = 2;
                 backgroundServices.grant(
@@ -279,7 +303,7 @@ int main(int argc, char **argv) {
                 if (!installed || hub.busy())
                     return;
                 state->phase = 2;
-                hub.launch(sampleId, "main");
+                hub.openComponent(sampleId, "main");
                 return;
             case 2:
                 if (client.info().value("active") != sampleId)
