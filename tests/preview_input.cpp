@@ -1,5 +1,8 @@
+#include "localization/Localization.h"
+#include "platform_app/IgniteHub.h"
 #include "platform_app/PlatformClient.h"
 #include "platform_app/Preview.h"
+#include "platform_app/Studio.h"
 #include <vector>
 
 #include <QApplication>
@@ -230,6 +233,70 @@ static int gestures() {
     return 0;
 }
 
+static QQuickItem *visibleItem(QQuickItem *item, const QString &name) {
+    if (item->objectName() == name && item->isVisible())
+        return item;
+    for (auto *child : item->childItems())
+        if (auto *found = visibleItem(child, name))
+            return found;
+    return nullptr;
+}
+static int clockRoles() {
+    PlatformClient client;
+    client.setAutoSyncTime(false);
+    IgniteHub hub(&client);
+    client.startSimulator();
+    CHECK(waitFor([&] { return client.packageBudgetKnown() && !hub.packages().isEmpty(); }));
+    const auto id = QStringLiteral("test.clock-roles");
+    hub.install(QUrl::fromLocalFile(QStringLiteral(FLINT_CLOCK_PACKAGE)));
+    QVariantList components;
+    CHECK(waitFor([&] {
+        for (const auto &entry : hub.packages()) {
+            const auto package = entry.toMap();
+            if (package.value("id") == id)
+                components = package.value("components").toList();
+        }
+        return !hub.busy() && components.size() == 3;
+    }));
+    for (const auto &entry : components) {
+        const auto row = entry.toMap();
+        CHECK(row.value("canSetClock").toBool() == (row.value("id") == "clock"));
+    }
+    Studio studio;
+    Localization localization;
+    QQuickView gallery;
+    auto *context = gallery.engine()->rootContext();
+    context->setContextProperty("client", &client);
+    context->setContextProperty("hub", &hub);
+    context->setContextProperty("studio", &studio);
+    context->setContextProperty("localization", &localization);
+    gallery.setResizeMode(QQuickView::SizeRootObjectToView);
+    gallery.resize(1024, 768);
+    gallery.setSource(QUrl("qrc:/qt/qml/Flint/Flare/FaceGalleryPage.qml"));
+    CHECK(gallery.status() == QQuickView::Ready);
+    gallery.show();
+    CHECK(QTest::qWaitForWindowExposed(&gallery));
+    const auto button = [&](const QString &name) {
+        return visibleItem(gallery.rootObject(), "setClock-" + id + "/" + name);
+    };
+    CHECK(!button("app") && !button("preview"));
+    CHECK(button("clock") && button("clock")->isEnabled());
+    const auto requests = client.diagnostics().value("requests");
+    for (const auto &name : {"app", "preview", "missing"})
+        hub.setRole(1, id, name);
+    CHECK(!hub.busy() && client.diagnostics().value("requests") == requests);
+    const auto &runtime = client.simulator()->runtime();
+    hub.openComponent(id, "preview");
+    CHECK(waitFor([&] {
+        return !hub.busy() && runtime.manifest().id == id.toStdString() &&
+            runtime.component().id == "preview";
+    }));
+    auto *clock = button("clock");
+    CHECK(clock && QMetaObject::invokeMethod(clock, "clicked"));
+    CHECK(waitFor([&] { return !hub.busy() && runtime.component().id == "clock"; }));
+    return 0;
+}
+
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setOrganizationName("Flint Tests");
@@ -238,6 +305,7 @@ int main(int argc, char **argv) {
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, preferences.path());
     CHECK(gestures() == 0);
+    CHECK(clockRoles() == 0);
     {
         PlatformClient remote;
         Preview preview(&remote);

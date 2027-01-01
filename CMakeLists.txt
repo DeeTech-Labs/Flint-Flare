@@ -168,8 +168,16 @@ install(DIRECTORY docs DESTINATION ${CMAKE_INSTALL_DATADIR}/FlintFlare
 install(FILES assets/fonts/OFL.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/FlintFlare/third_party/Lato)
 
 if(BUILD_TESTING AND FLINT_ENABLE_LUA)
+    set(FLINT_CLOCK_PACKAGE "${CMAKE_CURRENT_BINARY_DIR}/clock-roles.ignit")
+    add_custom_command(OUTPUT "${FLINT_CLOCK_PACKAGE}"
+        COMMAND "${Python3_EXECUTABLE}" -B "${FLINT_PLATFORM_DIR}/tools/compile_ignite.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/clock-roles.json" "${FLINT_CLOCK_PACKAGE}"
+        DEPENDS tests/clock-roles.json ${FLINT_COMPILER_SOURCES} VERBATIM)
     qt_add_executable(preview_input_tests
-        tests/preview_input.cpp
+        tests/preview_input.cpp "${FLINT_CLOCK_PACKAGE}"
+        src/localization/Localization.cpp src/localization/Localization.h
+        src/platform_app/Studio.cpp src/platform_app/Studio.h
+        src/platform_app/IgniteHub.cpp src/platform_app/IgniteHub.h
         src/platform_app/PlatformClient.cpp src/platform_app/PlatformClient.h
         src/platform_app/Preview.cpp src/platform_app/Preview.h
         ${FLINT_BLE_SOURCES})
@@ -180,6 +188,7 @@ if(BUILD_TESTING AND FLINT_ENABLE_LUA)
     target_compile_definitions(preview_input_tests PRIVATE
         FLINT_BUDGET_PACKAGE="${FLINT_BUDGET_PACKAGE}"
         FLINT_FLARE_VERSION="${PROJECT_VERSION}"
+        FLINT_CLOCK_PACKAGE="${FLINT_CLOCK_PACKAGE}"
         FLINT_COUNTER_PACKAGE="${FLINT_EXAMPLES_DIR}/counter/sample.ignit")
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_compile_definitions(preview_input_tests PRIVATE FLINT_BLUEZ_DBUS)

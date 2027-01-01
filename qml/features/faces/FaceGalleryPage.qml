@@ -200,7 +200,8 @@ AppPage {
                                 }
                             }
                             AppButton {
-                                visible: modelData.type === 2
+                                objectName: "setClock-" + packageCard.modelData.id + "/" + modelData.id
+                                visible: modelData.canSetClock
                                 text: qsTr("Use as clock")
                                 iconName: "watch"
                                 available: page.canManagePackages

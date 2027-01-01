@@ -6,11 +6,13 @@ The QML shell and reusable visual components remain under `qml/`. Existing icons
 
 `src/platform_app/` contains PlatformClient, IgniteHub, Studio, Preview and CompanionService. These services use binary typed method IDs and the shared v1 codecs. They do not expose old textual commands or a compatibility facade to QML.
 
-In the overview, watch settings and diagnostics, `WatchPreview` shows the `flint_spark` display with a corner radius of 43 pixels at 280×240. The radius scales with the image. QML draws the corners only in the preview. Saved PNGs contain the full rectangular 280×240 frame.
+In **Overview → Watch screen**, watch settings and diagnostics, `WatchPreview` shows the `flint_spark` display with a corner radius of 43 pixels at 280×240. The radius scales with the image. QML draws the corners only in the preview. Saved PNGs contain the full rectangular 280×240 frame.
 
-In the simulator, `WatchPreview` maps a single mouse or touch contact to the 280×240 screen, accounting for scaling and rounded corners. Leaving the screen, losing focus or disabling the preview cancels the contact. A change in Runtime generation prevents the rest of a gesture from reaching the next app. Core recognizes watch face holds and swipes. Apps without touch input receive button events outside the bottom Home gesture area.
+After selecting **Start simulator** on the connection screen, `WatchPreview` maps a single mouse or touch contact to the 280×240 screen, accounting for scaling and rounded corners. Leaving the screen, losing focus or disabling the preview cancels the contact. A change in Runtime generation prevents the rest of a gesture from reaching the next app. Core recognizes watch face holds and swipes. Apps without touch input receive button events outside the bottom Home gesture area.
 
 `src/device/` contains only the reusable Qt Bluetooth/BlueZ hardware lifecycle. `platform/` is the pinned Flint IgniteSDK submodule containing the portable Core, package manager, Runtime, ResourceManager, event queue, renderer, compiler and contracts. The simulator executes that same Core in an isolated temporary directory.
+
+The Ignite Studio panel on the Installed applications tab of Ignite Hub builds projects. For each component, `IgniteHub` checks for type `watchface` and role `clock` before offering **Use as clock** or sending `role_set`. A one-time `launch` does not require that role.
 
 The first complete `info` reply in a session enables installation and starts active remote Preview. Both use the independent internal and external limits from `info`, the capabilities from `hello` and the SDK default instruction limit, which the device does not transmit. A zero external budget is valid. The Preview cache key includes both memory limits.
 
@@ -35,7 +37,7 @@ If a `changed` handler synchronously disconnects or replaces the device during t
 
 With `CapSessionClose`, USB shutdown sends `session_close` and asynchronously waits up to 100 ms for its ACK. Late installation replies cannot complete shutdown. Without confirmation, check the installation catalog after reconnecting. The SDK provider lease releases an abandoned binding.
 
-The watch Bluetooth policy is exposed only with `CapBlePolicy`. Flare reads it at handshake, displays confirmed settings and blocks duplicate writes until a reply. Errors preserve the displayed policy. Re-enabling a disabled radio requires USB. Companion consent and Ignite Hub never change this setting.
+The watch Bluetooth policy is exposed only with `CapBlePolicy`. Flare reads it at handshake, displays confirmed settings and blocks duplicate writes until a reply. Errors preserve the displayed policy. On Spark, users can turn the radio back on in **Settings → Bluetooth**. Re-enabling it from Flare requires USB. Companion consent and Ignite Hub never change this setting.
 
 Disconnect cancels resumable install verification only before publication starts. Beyond that boundary the SDK completes durable publication and discards the old session reply. After reconnect Hub refreshes the catalog; losing the connection/ACK does not prove installation cancellation. Wire method/request ID and the 45-second timeout are unchanged.
 

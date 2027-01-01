@@ -208,7 +208,7 @@ AppPage {
                     }
                     Caption {
                         Layout.fillWidth: true
-                        text: qsTr("After disabling Bluetooth, reconnect via USB to enable it. Companion consent is separate.")
+                        text: qsTr("Turn Bluetooth back on in Settings on Spark or reconnect via USB to enable it in Flare. Companion consent is separate.")
                     }
                 }
             }

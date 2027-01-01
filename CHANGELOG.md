@@ -55,6 +55,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+- Show Use as clock only for watch faces that declare the clock role, even in mixed packages. Other faces remain available to open once.
 - Reject mismatched Linux pairing codes immediately in BlueZ and request closure of the watch pairing window over trusted USB. Report missing confirmation without affecting a new session.
 - Keep the current session if the selected USB port disappears or its reported adapter details change during the connection check.
 - Keep the current page aligned when resizing the window with animations enabled so connection controls remain clickable.

@@ -18,7 +18,7 @@
             "Hide watch settings": "Скрыть настройки часов",
             "Watch settings": "Настройки часов",
             "Bluetooth availability": "Доступность Bluetooth",
-            "After disabling Bluetooth, reconnect via USB to enable it. Companion consent is separate.": "После отключения Bluetooth подключите USB, чтобы включить его. Согласие Companion задаётся отдельно."
+            "Turn Bluetooth back on in Settings on Spark or reconnect via USB to enable it in Flare. Companion consent is separate.": "Включите Bluetooth в настройках на Spark или подключите часы по USB, чтобы включить его во Flare. Согласие Companion задаётся отдельно."
         },
         "WatchControls": {
             "Restore factory components?": "Вернуть заводские компоненты?",
