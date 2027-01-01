@@ -8,7 +8,7 @@ SDK owns the ecosystem index: choose an audience route; normal use does not requ
 ## Start and solve a task
 
 - [Connection, apps, permissions, services, recovery](USER-GUIDE.md).
-- [Build Flare and run offline Simulator](BUILD.md).
+- [Build Flare and run the local simulator](BUILD.md).
 - [Create an Ignite](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/APP-QUICKSTART.md).
 - [First contribution](CONTRIBUTING.md).
 

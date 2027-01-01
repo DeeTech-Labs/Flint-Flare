@@ -9,7 +9,7 @@ process PATH; installing an already compiled .ignit does not.
 
 ## Connect
 
-Open Connection. Flare checks USB ports in the background every three seconds
+Open **Connection**. Flare checks USB ports in the background every three seconds
 while this page is visible and the port menu is closed. You can start a Bluetooth
 scan immediately. The refresh button beside the USB list keeps the current
 connection. If the list is empty, check the cable and refresh. Select a port
@@ -47,7 +47,7 @@ reselect the watch.
 
 ## Simulator controls
 
-Choose **Start simulator** on the connection screen and open **Overview → Watch screen**. Tap or drag the preview with a finger or mouse. Swipe left on the watch face to open Apps, or hold it for 600 ms to choose a face. On a scripted watch face, hold the right edge. Swipe down from the top for quick settings. The Apps list shows four rows at a time. Start scrolling above the bottom 8 pixels. Tap a row to open an app. Swipe up from the bottom edge to return to the watch face.
+Choose **Connection → Start simulator** and open **Overview → Watch screen**. Tap or drag the preview with a finger or mouse. Swipe left on the watch face to open Apps, or hold it for 600 ms to choose a face. On a scripted watch face, hold the right edge. Swipe down from the top for quick settings. The Apps list shows four rows at a time. Start scrolling above the bottom 8 pixels. Tap a row to open an app. Swipe up from the bottom edge to return to the watch face.
 
 In button-only apps such as Counter, a click simulates a button press and release. Space and Enter also act as the button. Up, Down and the mouse wheel send rotation events. A connected watch preview only displays the screen.
 
@@ -127,22 +127,24 @@ The watch receives only an offset in minutes. When offline it keeps that offset 
 
 ### Other settings
 
-Watch settings also provides Bluetooth and available outputs. ALS/brightness/mute
+**My watch → Watch settings** also provides **Bluetooth availability** and the supported output controls. ALS/brightness/mute
 require configured hardware; not_supported cannot be fixed with a grant. RTC may report partial
 Core success/RTC failure. Unknown battery is not 0% or charging.
-PC CPU/RAM requires app companion.pc.metrics grant with exact cpu,ram scope, local Flare policy
-and an active consumer. Its backend is currently Linux-only; no fake values on Windows/macOS.
+To share CPU and RAM data, grant the app `companion.pc.metrics` with the `cpu,ram` scope in Ignite Hub. In **Companion**, turn on **Allow CPU and RAM metrics**. An active consumer is required. Computer metrics are currently available on Linux only.
 
 ## Troubleshooting/recovery
 
-No USB: cable → OS port → close monitor → port/USB selection → handshake/version.
-No BLE: check Bluetooth on Spark → for first pairing, connect USB and open the pairing window → scan and select BLE. Incompatible: align
-firmware/factory/Flare/package contract; never erase to bypass. not_supported: unimplemented or
-unconfigured; unavailable: configured missing/failed/stale source, inspect reason/age.
-Permission denied: declaration → scope → confirmed grant → package generation. Pending: wait
-for initialization/deadline; nil/zero is not an absent measurement. Interrupted install: reconnect,
-reread catalog/version, then retry/resume. Service denial: grant → model/energy/memory/fault.
-Studio PIL/Python failures: launch Flare from the right environment; subprocess uses PATH.
+- If USB fails, check the data cable and the OS port. Close any program using the port. In **Connection**, select the port, click **USB** and wait for the compatibility check.
+- If the watch is missing, check **Settings → Bluetooth** on Spark. For first pairing, connect USB and select **Open pairing for 60 seconds**. Select **Scan Bluetooth**, choose the watch and click **BLE**.
+- For **Incompatible build** or a contract mismatch, compare the firmware, factory image, Flare and package versions. Rebuild the package with a compatible SDK revision. Keep your data.
+- For **Not supported**, check whether the device supports the feature and the module is configured.
+- For **Source unavailable**, inspect the state, reason and age of the last sample. Check the sensor connection with the developer if needed.
+- For **Permission denied**, compare the component declaration and scope with the confirmed permissions for the current package version.
+- For **Pending** or **Initializing**, wait for the source to become ready. A missing reading does not mean zero.
+- If installation stops, reconnect and click **Refresh** in Ignite Hub. Check the package version before retrying.
+- If a service fails to start, check **Background execution**, device limits, energy, memory and the failure reason. Stop another service if necessary.
+- If Ignite Studio cannot find Pillow or Python, activate the Python environment with Pillow installed before launching Flare. Flare looks for Python in PATH.
+
 [Support](../../SUPPORT.md) needs version/OS/model/transport/error and safe reproduction, not keys.
 
 When connected My watch → Watch settings → Restore factory components → confirm clears role

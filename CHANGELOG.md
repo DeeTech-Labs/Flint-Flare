@@ -57,6 +57,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+- Match the Russian and English guides to the simulator, sensor and background service controls in Flare.
 - Keep a manual UTC sync request when the watch offset check is still running. If the check fails, the request can still set UTC within its original deadline. Automatic sync continues to require a confirmed offset in follow mode.
 - Show devices that BlueZ adds while Flare is reading the initial discovery list on Linux. Apply additions, removals and property updates in order before showing the results.
 - Hide direct launch actions for internal factory screens in Ignite Hub while keeping the launcher, package details and all user components available. Remove obsolete USB auto-connect and serial-monitor pairing hints from both translation catalogs.
