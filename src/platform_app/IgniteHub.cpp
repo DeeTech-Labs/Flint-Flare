@@ -99,7 +99,10 @@ void IgniteHub::page(uint32_t offset, uint64_t generation) {
                     const auto type = flint::Component(r.n(2));
                     c["type"] = int(type);
                     c["service"] = type == flint::Component::service;
-                    c["role"] = int(r.n(1));
+                    const auto role = flint::Role(r.n(1));
+                    c["role"] = int(role);
+                    c["canSetClock"] =
+                        type == flint::Component::watchface && role == flint::Role::clock;
                     components.append(c);
                 }
                 p["components"] = components;
@@ -328,28 +331,33 @@ void IgniteHub::packageAction(flint::Method method, flint::Bytes payload) {
     if (busy())
         emit changed();
 }
-void IgniteHub::openComponent(const QString &id, const QString &component) {
-    if (busy() || !client_->connected())
-        return;
-    for (const auto &entry : std::as_const(packages_)) {
+QVariantMap IgniteHub::componentInfo(const QString &id, const QString &component) const {
+    for (const auto &entry : packages_) {
         const auto package = entry.toMap();
         if (package.value("id") != id)
             continue;
         for (const auto &item : package.value("components").toList()) {
             const auto row = item.toMap();
-            if (row.value("id") != component)
-                continue;
-            if (row.value("service").toBool()) {
-                emit manageServicesRequested();
-                return;
-            }
-            flint::Writer w;
-            w.text(id.toStdString());
-            w.text(component.toStdString());
-            packageAction(flint::Method::launch, std::move(w.data));
-            return;
+            if (row.value("id") == component)
+                return row;
         }
     }
+    return {};
+}
+void IgniteHub::openComponent(const QString &id, const QString &component) {
+    if (busy() || !client_->connected())
+        return;
+    const auto row = componentInfo(id, component);
+    if (row.isEmpty())
+        return;
+    if (row.value("service").toBool()) {
+        emit manageServicesRequested();
+        return;
+    }
+    flint::Writer w;
+    w.text(id.toStdString());
+    w.text(component.toStdString());
+    packageAction(flint::Method::launch, std::move(w.data));
 }
 void IgniteHub::remove(const QString &id) {
     flint::Writer w;
@@ -362,6 +370,9 @@ void IgniteHub::rollback(const QString &id) {
     packageAction(flint::Method::rollback, std::move(w.data));
 }
 void IgniteHub::setRole(int role, const QString &id, const QString &component) {
+    if (role == int(flint::Role::clock) &&
+        !componentInfo(id, component).value("canSetClock").toBool())
+        return;
     flint::Writer w;
     w.n(role, 1);
     w.text((id + "/" + component).toStdString());

@@ -4,6 +4,8 @@
 
 ## Инструменты
 
+При включённом `BUILD_TESTING` нужен Qt Test. Тест `timezone_sessions` проверяет смену пояса и сезонные переходы в симуляторе. При запуске `--smoke --capture` файлы с суффиксами `.zone.png` и `.zone-narrow.png` показывают ручной и автоматический режимы.
+
 Git, CMake3.21+, C/C++20, Qt6.5+ с Quick/Quick Controls/Quick Dialogs, SerialPort,
 Bluetooth, Widgets, ShaderTools; на Linux также QtDBus. Установите соответствующие
 development modules в своём Qt kit. Не смешивайте Qt MinGW с MSVC или разные architectures.
@@ -130,7 +132,7 @@ Simulator исполняет тот же Core по nextWake, хранит privat
 не выдумывает физическую батарею и помечает sensor samples simulation. Закрытие/новый
 simulator session не является проверкой durable reboot физической Flash.
 Remote Preview показывает scene устройства, без второй копии его Lua. Локальный Preview
-передаёт мышь/клавиши/колесо через focus/input generation; remote input не добавлен.
+передаёт координаты мыши и касаний, клавиши и колесо в текущем поколении Runtime. Предпросмотр часов доступен только для чтения.
 [API/examples](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/ru/APP-QUICKSTART.md).
 
 Build/test/temp artifacts только в owning build/ и temp/. Для отдельно собираемого SDK

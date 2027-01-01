@@ -471,6 +471,7 @@ void PlatformClient::startSimulatorNow() {
                 .count());
     };
     p.build_id = "desktop-simulator-v1";
+    p.system_ui = true;
     p.monotonic = [this] { return simulationNow(); };
     p.free_storage = [] { return uint64_t(1024 * 1024); };
     core_ = std::make_unique<flint::Core>(
@@ -523,7 +524,7 @@ void PlatformClient::handshake() {
             return;
         emit ready();
         if (generation == generation_ && autoSyncTime())
-            syncTime();
+            beginTimeSync(true);
     });
 }
 void PlatformClient::request(flint::Method method, flint::Bytes payload, Callback callback) {
@@ -823,6 +824,7 @@ void PlatformClient::setBleEnabled(bool enabled) {
     });
 }
 void PlatformClient::resetTimeSync() {
+    offsetStatus_ = OffsetStatus::Ready;
     ++timeSyncOperation_;
     timeSyncTimeout_.stop();
     if (timeSyncState_ == TimeSyncState::Idle)
@@ -857,17 +859,39 @@ void PlatformClient::completeTimeSync(bool success, const QString &error) {
     else
         refreshInfo();
 }
+void PlatformClient::setOffsetStatus(OffsetStatus status) {
+    offsetStatus_ = status;
+    if (timeSyncState_ == TimeSyncState::Preparing)
+        dispatchTimeSync(true);
+}
 void PlatformClient::syncTime() {
+    // An explicit UTC sync remains available after a previous offset error.
+    beginTimeSync(false);
+}
+void PlatformClient::beginTimeSync(bool automatic) {
     if (!connected_ || timeSyncBusy())
         return;
-    const auto generation = generation_, operation = ++timeSyncOperation_;
-    timeSyncState_ = TimeSyncState::Pending;
+    const auto operation = ++timeSyncOperation_;
+    timeSyncState_ = TimeSyncState::Preparing;
     timeSyncError_.clear();
     timeSyncDeadline_.setRemainingTime(timeSyncTimeout_.interval(), Qt::PreciseTimer);
     timeSyncTimeout_.start();
     emit timeSyncChanged();
-    if (!currentTimeSync(operation))
+    if (operation == timeSyncOperation_)
+        dispatchTimeSync(automatic);
+}
+void PlatformClient::dispatchTimeSync(bool requireOffset) {
+    // Setting the first valid epoch can trigger alarms in the watch's current local time.
+    // Keep time_set out of the queue until the new offset has been read back.
+    const auto generation = generation_, operation = timeSyncOperation_;
+    if (timeSyncState_ != TimeSyncState::Preparing || offsetStatus_ == OffsetStatus::Checking ||
+        !currentTimeSync(operation))
         return;
+    if (requireOffset && offsetStatus_ == OffsetStatus::Failed) {
+        completeTimeSync(false, tr("UTC was not sent because the watch offset was not confirmed."));
+        return;
+    }
+    timeSyncState_ = TimeSyncState::Pending;
     enqueue(
         flint::Method::time_set, {},
         [this, generation, operation](auto error, auto data) {
@@ -913,15 +937,6 @@ void PlatformClient::pollTimeStatus(uint64_t generation, uint64_t operation) {
             }
         },
         operation);
-}
-void PlatformClient::setOffset(const QString &minutes) {
-    flint::Writer w;
-    w.text("utc_offset");
-    w.text(minutes.toStdString());
-    request(flint::Method::settings_set, w.data, [this](auto e, auto) {
-        if (e != flint::Error::ok)
-            emit failure(platformError(e));
-    });
 }
 void PlatformClient::recover() {
     request(flint::Method::recover, {}, [this](auto e, auto) {

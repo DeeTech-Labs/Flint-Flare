@@ -34,7 +34,7 @@
 
 - **Connect your watch.** Choose USB or Bluetooth LE, see device details, and synchronize its clock.
 - **Manage Ignite apps.** Install `.ignit` packages, launch components, and select a watch face, theme, or language. Review, grant, and revoke permissions in Ignite Hub.
-- **Build and try your own app.** Studio compiles a local project into an `.ignit` package. Preview shows the watch screen, and the local simulator runs Ignite without a board.
+- **Build and try your own app.** The Ignite Studio panel in Ignite Hub compiles a local project into an `.ignit` package. Run Ignite in the local simulator and open **Overview → Watch screen** to see the display.
 - **Check background services.** Diagnostics shows their state and lets you manage them on a compatible device or in the simulator.
 
 ## Quick start
@@ -43,7 +43,7 @@ There is no prebuilt installer at present. Check [GitHub Releases](https://githu
 
 ### Without a watch
 
-After launching Flare, choose **Start simulator** on the connection screen. Open Preview or try installing an `.ignit` through Ignite Hub. Stopping the simulator removes its temporary storage.
+After launching Flare, choose **Start simulator** on the connection screen. Open **Overview → Watch screen** or try installing an `.ignit` through Ignite Hub. Stopping the simulator removes its temporary storage.
 ### With a watch
 
 Connect FlinT Spark using a data-capable USB cable and select its port. To use Bluetooth, follow the pairing steps below.
@@ -73,6 +73,7 @@ ctest --test-dir build/readme -C Debug -R '^desktop_offline$' --output-on-failur
 
 1. On the connection screen, choose USB or Bluetooth LE. Flare does not connect automatically.
 2. For first-time BLE pairing, keep USB connected: open the pairing window, select the Bluetooth device, and confirm the matching code over the trusted USB channel.
+   If Bluetooth is off, enable it in **Settings → Bluetooth** on Spark or in Flare over USB.
 3. After the compatibility check, use Ignite Hub to manage apps or the overview to synchronize the clock.
 
 CPU and RAM sharing needs both the active Ignite app's scoped permission and local consent in Flare. See the [full connection and permissions guide](USER-GUIDE.md).

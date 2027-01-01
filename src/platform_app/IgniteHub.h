@@ -51,6 +51,7 @@ signals:
     void manageServicesRequested();
 
 private:
+    QVariantMap componentInfo(const QString &id, const QString &component) const;
     PlatformClient *client_;
     QVariantList packages_, permissions_, incoming_;
     QString selected_, message_, permissionsMessage_;

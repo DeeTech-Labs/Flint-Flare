@@ -24,6 +24,7 @@ public:
     }
     Q_INVOKABLE void refresh();
     Q_INVOKABLE bool sendInput(const QString &kind, int value = 0);
+    Q_INVOKABLE bool sendTouch(const QString &phase, qreal x = 0, qreal y = 0);
     Q_INVOKABLE void setInputFocus(bool focused);
     Q_INVOKABLE bool capture(const QUrl &url);
 signals:
@@ -51,6 +52,7 @@ private:
     flint::Package resourcePackage_;
     flint::ResourceManager resources_;
     uint64_t pressedGeneration_{};
+    std::optional<flint::InputEvent> contact_;
     friend struct PreviewTestAccess;
     void refreshRemote();
     void clearResources();

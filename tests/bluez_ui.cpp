@@ -7,6 +7,7 @@
 #include "platform_app/Preview.h"
 #include "platform_app/Sensors.h"
 #include "platform_app/Studio.h"
+#include "platform_app/WatchTimeZone.h"
 #include "services/BackgroundAgent.h"
 #include <QApplication>
 #include <QDir>
@@ -82,6 +83,7 @@ public:
     PlatformClient client;
 
 private:
+    WatchTimeZone watchTimeZone{&client};
     IgniteHub hub{&client};
     Preview preview{&client};
     CompanionService companion{&client};
@@ -145,6 +147,9 @@ public:
         engine.addImageProvider("ignite", new PreviewProvider(&preview));
         auto *context = engine.rootContext();
         context->setContextProperty("client", &client);
+        context->setContextProperty("watchTimeZone", &watchTimeZone);
+        QObject::connect(
+            &localization, &Localization::languageChanged, &watchTimeZone, &WatchTimeZone::changed);
         context->setContextProperty("localization", &localization);
         context->setContextProperty("backgroundAgent", &backgroundAgent);
         context->setContextProperty("hub", &hub);
