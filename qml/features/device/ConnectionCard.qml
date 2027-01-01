@@ -7,6 +7,14 @@ AppCard {
     id: card
     required property var session
     required property bool offline
+    required property bool active
+    Timer {
+        interval: 3000
+        repeat: true
+        triggeredOnStart: true
+        running: card.active && !card.offline && !ports.popup.visible
+        onTriggered: card.session.refreshPorts()
+    }
     implicitHeight: content.implicitHeight + topPadding + bottomPadding
     ColumnLayout {
         id: content
@@ -33,6 +41,7 @@ AppCard {
                 valueRole: "path"
             }
             AppButton {
+                objectName: "connectUsbButton"
                 iconName: "usb"
                 text: "USB"
                 available: ports.count > 0

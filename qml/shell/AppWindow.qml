@@ -153,6 +153,13 @@ ApplicationWindow {
                 SwipeView {
                     id: pages
                     objectName: "pageStack"
+                    // Resizing changes every page offset. Keep the current page in view
+                    // without animating across the previous window's page positions.
+                    function alignPage(index) {
+                        if (currentIndex === index)
+                            contentItem.positionViewAtIndex(index, ListView.Beginning)
+                    }
+                    onWidthChanged: if (currentIndex >= 0) Qt.callLater(alignPage, currentIndex)
                     clip: true
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -189,7 +196,9 @@ ApplicationWindow {
                         backgroundService: backgroundAgent
                     }
                     AppPage {
+                        id: connectionPage
                         ConnectionCard {
+                            active: connectionPage.currentSwipePage && app.visible && app.visibility !== Window.Minimized
                             offline: app.offline
                             session: client
                             Layout.fillWidth: true

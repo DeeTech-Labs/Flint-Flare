@@ -50,6 +50,8 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+- Keep the current page aligned when resizing the window with animations enabled so connection controls remain clickable.
+- Keep Bluetooth controls responsive while the system lists USB ports. Flare refreshes ports in the background on the connection page, independently of Bluetooth updates.
 - Let users cancel Bluetooth scans and pending connections from the connection screen. On Linux the pairing dialog now checks a fresh USB code and waits for the watch to acknowledge confirmation before accepting BlueZ pairing.
 - Keep Linux GATT connection, service discovery, subscription and writes asynchronous. Cancelling discards delayed replies and releases the Flare subscription without closing a pre-existing connection.
 - Pair asynchronously with BlueZ on Linux. New pairings require explicit six-digit confirmation and a verified paired state. Cancelling a request discards its pending code and late replies.

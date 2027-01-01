@@ -3,10 +3,13 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFutureWatcher>
+#include <QPromise>
 #include <QRegularExpression>
 #include <QSerialPortInfo>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QThreadPool>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -75,12 +78,36 @@ PlatformClient::PlatformClient(QObject *parent) : QObject(parent) {
         }
     });
 }
-QVariantList PlatformClient::ports() const {
+QVariantList PlatformClient::enumeratePorts() {
     QVariantList result;
     for (auto &p : QSerialPortInfo::availablePorts())
         result.append(QVariantMap{
             {"path", p.systemLocation()}, {"label", p.portName() + " · " + p.description()}});
     return result;
+}
+void PlatformClient::refreshPorts() {
+    if (listingPorts_)
+        return;
+    listingPorts_ = true;
+    // Port discovery may block in the OS. Only copy the enumerator to the
+    // worker so closing Flare never leaves it holding the client or serial_.
+    auto *watcher = new QFutureWatcher<QVariantList>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
+        watcher->deleteLater();
+        listingPorts_ = false;
+        auto result = watcher->result();
+        if (ports_ != result) {
+            ports_ = std::move(result);
+            emit portsChanged();
+        }
+    });
+    auto promise = std::make_shared<QPromise<QVariantList>>();
+    watcher->setFuture(promise->future());
+    QThreadPool::globalInstance()->start([promise, list = listPorts_] {
+        promise->start();
+        promise->addResult(list());
+        promise->finish();
+    });
 }
 QVariantList PlatformClient::bleDevices() const {
     return ble_ ? ble_->devices() : QVariantList{};

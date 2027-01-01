@@ -9,7 +9,10 @@ process PATH; installing an already compiled .ignit does not.
 
 ## Connect
 
-Select USB port on Connection, click USB, wait for compatible handshake/device details.
+Open Connection. Flare checks USB ports in the background every three seconds
+while this page is visible and the port menu is closed. You can start a Bluetooth
+scan immediately. To connect over USB, select the port, click USB and wait for
+the handshake and device details.
 Close a serial monitor occupying the port. First BLE pairing: retain trusted USB, click
 Open pairing for 60 seconds → Scan Bluetooth → select device → BLE; compare code and confirm
 through the shown trusted USB path. Cancel mismatches/no trusted path. A board may lack a

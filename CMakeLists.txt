@@ -100,7 +100,8 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     qt_add_shaders(bluez_ui_tests ui_atmosphere PREFIX "/shaders" BASE "${CMAKE_CURRENT_SOURCE_DIR}/shaders"
         FILES shaders/atmosphere.frag shaders/accent.frag)
     add_test(NAME bluez_ui COMMAND bluez_ui_tests "${DBUS_DAEMON}")
-    set_tests_properties(bluez_ui PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "Binding loop detected;ReferenceError:;TypeError:")
+    add_test(NAME bluez_ui_animated COMMAND bluez_ui_tests "${DBUS_DAEMON}" animated)
+    set_tests_properties(bluez_ui bluez_ui_animated PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "Binding loop detected;ReferenceError:;TypeError:")
 endif()
 
 if(BUILD_TESTING)

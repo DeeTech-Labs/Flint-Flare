@@ -15,16 +15,30 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QSemaphore>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <atomic>
 #include <fcntl.h>
 #include <unistd.h>
 
+struct PlatformClientTestAccess {
+    static void setEnumerator(PlatformClient &client, std::function<QVariantList()> enumerate) {
+        client.listPorts_ = std::move(enumerate);
+    }
+};
+
 namespace {
-// Use the production QML module, real controllers and hit testing. The offline
-// flag only suppresses physical serial port enumeration in ConnectionCard.
+// Hold the first port list until the connection page accepts a scan click.
+// Never enumerate physical devices, even with the normal (online) UI enabled.
+struct Ports {
+    std::atomic_int calls{};
+    QSemaphore ready;
+};
+
+// Use the production QML module, real controllers and hit testing.
 class Window {
     Localization localization;
     BackgroundAgent backgroundAgent;
@@ -41,6 +55,10 @@ private:
     BackgroundServices backgroundServices{&client};
     QQmlApplicationEngine engine;
     QQuickWindow *window = nullptr;
+    const bool animated;
+    QTimer pulse;
+    QElapsedTimer gap;
+    qint64 longestGap = 0;
     QQuickItem *find(QQuickItem *item, const QString &name) const {
         if (item->objectName() == name && item->isVisible())
             return item;
@@ -51,7 +69,16 @@ private:
     }
 
 public:
-    Window() {
+    Window(bool animations, const QString &port, const std::shared_ptr<Ports> &ports)
+        : animated(animations) {
+        auto *gui = QThread::currentThread();
+        PlatformClientTestAccess::setEnumerator(client, [ports, port, gui] {
+            if (QThread::currentThread() == gui)
+                return QVariantList{};
+            if (++ports->calls == 1 && !ports->ready.tryAcquire(1, 10000))
+                return QVariantList{};
+            return QVariantList{QVariantMap{{"path", port}, {"label", "Flare PTY"}}};
+        });
         client.setAutoSyncTime(false);
         localization.setLanguage("en");
         engine.addImageProvider("ignite", new PreviewProvider(&preview));
@@ -65,21 +92,70 @@ public:
         context->setContextProperty("studio", &studio);
         context->setContextProperty("sensors", &sensors);
         context->setContextProperty("backgroundServices", &backgroundServices);
-        QSettings().setValue("appearance/animations", false);
-        engine.setInitialProperties({{"offline", true}});
+        QSettings().setValue("appearance/animations", animated);
+        QElapsedTimer startup;
+        startup.start();
         engine.loadFromModule("Flint.Flare", "Main");
+        const auto loaded = startup.elapsed();
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
         CHECK(window && QTest::qWaitForWindowExposed(window));
         auto *theme = engine.singletonInstance<QObject *>(qmlTypeId("Flint.Flare", 1, 0, "Theme"));
-        CHECK(theme && theme->setProperty("animations", false));
-        responsive(); // Settle the first render before measuring input.
-        click("connectionButton");
-        until([&] { return window->property("section").toInt() == 6 && item("scanBleButton"); });
-        heartbeat();
+        CHECK(theme && theme->property("animations").toBool() == animated);
+        qInfo() << "Startup (ms) QML" << loaded << "exposed" << startup.elapsed() << "animations"
+                << animated;
+        CHECK(ports->calls == 0);
+        QObject::connect(&pulse, &QTimer::timeout, &pulse,
+            [this] { longestGap = std::max(longestGap, gap.restart()); });
+        gap.start();
+        pulse.start(16);
+        // No warm-up or synthetic frame before the first real click.
+        navigate("connectionButton", 6);
+        until([&] { return ports->calls == 1; });
+        CHECK(client.ports().isEmpty());
+    }
+    void checkPulse() {
+        qInfo() << "Longest GUI timer gap (ms)" << longestGap;
+        CHECK(longestGap > 0 && longestGap < 1500);
+    }
+    void navigate(const QString &button, int section) {
+        auto *pages = item("pageStack");
+        CHECK(pages);
+        auto *view = pages->property("contentItem").value<QQuickItem *>();
+        CHECK(view && view->property("highlightMoveDuration").isValid());
+        CHECK((view->property("highlightMoveDuration").toInt() > 0) == animated);
+        const auto from = view->property("contentX").toReal();
+        const auto to = view->property("originX").toReal() + section * pages->width();
+        QElapsedTimer elapsed;
+        elapsed.start();
+        int movingFrames = 0;
+        qint64 firstFrame = -1, settled = -1;
+        QObject context;
+        QObject::connect(window, &QQuickWindow::frameSwapped, &context, [&] {
+            const auto position = view->property("contentX").toReal();
+            if (firstFrame < 0)
+                firstFrame = elapsed.elapsed();
+            if (qAbs(position - to) < 0.01)
+                settled = elapsed.elapsed();
+            else if (qAbs(position - from) > 0.01)
+                ++movingFrames;
+        });
+        click(button);
+        CHECK(window->property("section").toInt() == section);
+        // currentIndex changes before the controls reach their hit targets.
+        // Check a presented frame at the destination, including in reduced motion.
+        until([&] { return settled >= 0; }, 1500);
+        qInfo() << "Navigation" << section << "first frame (ms)" << firstFrame << "settled (ms)"
+                << settled << "moving frames" << movingFrames;
+        CHECK(settled < 1500);
+        CHECK(animated ? movingFrames > 0 : movingFrames == 0);
     }
     void resize(int width, int height) {
         window->resize(width, height);
         responsive();
+        auto *pages = item("pageStack");
+        CHECK(pages && pages->property("currentIndex").toInt() == 6);
+        auto *page = pages->property("currentItem").value<QQuickItem *>();
+        CHECK(page && qAbs(page->mapToItem(pages, QPointF()).x()) < 1);
     }
     QQuickItem *item(const QString &name) const {
         return find(window->contentItem(), name);
@@ -180,12 +256,15 @@ public:
         });
     }
 
-    void openUsb(Window &ui) {
+    QString createPort() {
         const int master = posix_openpt(O_RDWR | O_NONBLOCK | O_NOCTTY);
         CHECK(master >= 0);
         CHECK(port.open(master, QIODevice::ReadWrite, QFileDevice::AutoCloseHandle));
         CHECK(grantpt(master) == 0 && unlockpt(master) == 0 && ptsname(master));
-        ui.client.connectUsb(QString::fromLocal8Bit(ptsname(master)));
+        return QString::fromLocal8Bit(ptsname(master));
+    }
+    void openUsb(Window &ui) {
+        ui.click("connectUsbButton");
         until([&] {
             pumpUsb();
             return ui.client.connected() && ui.client.packageBudgetKnown();
@@ -250,17 +329,25 @@ void selectWatch(Window &ui, Bluez &bluez) {
     CHECK(!ui.item("connectBleButton")->isEnabled() && ui.item("disconnectButton")->isEnabled());
 }
 
-void scanTimeout(Window &ui, Bluez &bluez) {
+void scanTimeout(Window &ui, Bluez &bluez, Ports &ports) {
     QSignalSpy errors(&ui.client, &PlatformClient::failure);
+    QSignalSpy lists(&ui.client, &PlatformClient::portsChanged);
     ui.click("scanBleButton");
+    CHECK(ui.client.bleScanning());
+    ui.client.refreshPorts();
+    ui.responsive();
+    CHECK(ports.calls == 1 && !ui.item("connectUsbButton")->isEnabled());
+    ports.ready.release();
     const auto stale = bluez.take("GetManagedObjects");
+    until([&] { return ui.item("connectUsbButton")->isEnabled(); });
+    CHECK(ports.calls == 1 && ui.client.ports().size() == 1);
     // Exercise the actual method deadline. Navigation and frames must keep
     // working without a BlueZ response, including away from the connection page.
     QElapsedTimer elapsed;
     elapsed.start();
-    ui.click("backButton");
+    ui.navigate("backButton", 0);
     ui.responsive();
-    ui.click("connectionButton");
+    ui.navigate("connectionButton", 6);
     ui.responsive();
     CHECK(ui.client.bleScanning());
     while (ui.client.bleScanning()) {
@@ -268,6 +355,8 @@ void scanTimeout(Window &ui, Bluez &bluez) {
         CHECK(elapsed.elapsed() < 6500);
     }
     CHECK(errors.count() == 1 && ui.item("scanBleButton")->isEnabled());
+    // Re-entering the page refreshes the ports without resetting an unchanged list.
+    CHECK(ports.calls >= 2 && lists.count() == 1);
     bluez.reply(stale);
     ui.responsive();
     CHECK(bluez.pending.isEmpty() && ui.client.bleDevices().isEmpty());
@@ -276,9 +365,11 @@ void scanTimeout(Window &ui, Bluez &bluez) {
 void cancelAndReconnect(Window &ui, Bluez &bluez, Watch &watch) {
     ui.click("scanBleButton");
     const auto first = bluez.start();
-    ui.responsive();
+    // The cancel button must remain in the viewport during a live resize.
+    ui.resize(1024, 768);
     ui.click("scanBleButton");
     CHECK(!ui.client.bleScanning());
+    ui.resize(1320, 880);
     ui.click("scanBleButton");
     const auto scan = bluez.start();
     bluez.reply(first);
@@ -424,7 +515,7 @@ void rejectWithoutUsb(Window &ui, Bluez &bluez) {
 } // namespace
 
 int main(int argc, char **argv) {
-    if (argc != 2)
+    if (argc != 2 && !(argc == 3 && QByteArray(argv[2]) == "animated"))
         return 2;
     QTemporaryDir home;
     const auto bus = isolatedBusAddress();
@@ -448,12 +539,14 @@ int main(int argc, char **argv) {
     try {
         Bluez bluez;
         Watch watch;
-        Window ui;
-        scanTimeout(ui, bluez);
+        auto ports = std::make_shared<Ports>();
+        Window ui(argc == 3, watch.createPort(), ports);
+        scanTimeout(ui, bluez, *ports);
         cancelAndReconnect(ui, bluez, watch);
         ui.resize(1024, 768);
         newPairing(ui, bluez, watch);
         rejectWithoutUsb(ui, bluez);
+        ui.checkPulse();
         CHECK(bluez.pending.isEmpty());
     } catch (const std::exception &error) {
         qCritical() << error.what();

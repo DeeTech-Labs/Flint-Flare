@@ -7,6 +7,7 @@
 #include <QTimer>
 #include <QVariantList>
 #include <deque>
+#include <functional>
 #include <flint/core.h>
 #include <flint/sensor_simulation.h>
 #include <memory>
@@ -31,7 +32,7 @@ class PlatformClient : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(bool packageBudgetKnown READ packageBudgetKnown NOTIFY changed)
     Q_PROPERTY(QVariantMap info READ info NOTIFY changed)
-    Q_PROPERTY(QVariantList ports READ ports NOTIFY changed)
+    Q_PROPERTY(QVariantList ports READ ports NOTIFY portsChanged)
     Q_PROPERTY(bool bleScanning READ bleScanning NOTIFY changed)
     Q_PROPERTY(bool bleActive READ bleActive NOTIFY changed)
     Q_PROPERTY(bool canConfirmPairing READ canConfirmPairing NOTIFY changed)
@@ -92,7 +93,8 @@ public:
         return connected_ && info_.contains("internal") && info_.contains("external");
     }
     std::optional<flint::MemoryBudget> packageBudget() const;
-    QVariantList ports() const;
+    QVariantList ports() const { return ports_; }
+    Q_INVOKABLE void refreshPorts();
     bool bleScanning() const { return ble_ && ble_->scanning(); }
     bool bleActive() const { return ble_ && ble_->active(); }
     bool pairingConfirming() const { return pairingConfirming_; }
@@ -146,6 +148,7 @@ public:
     Q_INVOKABLE void pairing(const QString &action);
 signals:
     void changed();
+    void portsChanged();
     void timeSyncChanged();
     void ready();
     void infoReady();
@@ -178,6 +181,10 @@ private:
         std::optional<uint64_t> timeSync);
     void refreshBlePolicy();
     bool bleEnabled_{}, blePolicyKnown_{}, blePolicyBusy_{};
+    static QVariantList enumeratePorts();
+    std::function<QVariantList()> listPorts_ = enumeratePorts;
+    QVariantList ports_;
+    bool listingPorts_{};
     QSerialPort serial_;
     std::unique_ptr<BleTransport> ble_;
     QTimer timeout_;
