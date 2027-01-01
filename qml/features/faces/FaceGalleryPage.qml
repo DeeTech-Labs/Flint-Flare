@@ -145,90 +145,105 @@ AppPage {
     }
     Repeater {
         model: page.currentTab === 0 ? hub.packages : []
-        delegate: AppCard {
-            id: packageCard
+        delegate: Loader {
+            id: entry
             required property var modelData
             Layout.fillWidth: true
-            implicitHeight: content.implicitHeight + topPadding + bottomPadding
-            ColumnLayout {
-                id: content
-                anchors.fill: parent
-                spacing: 12
-                RowLayout {
-                    AppIcon {
-                        name: "grid"
-                        width: 22
-                        height: 22
-                        tint: Theme.accent
-                    }
-                    Label {
-                        text: packageCard.modelData.name
-                        textFormat: Text.PlainText
-                        font.pixelSize: 20
-                        font.weight: Font.DemiBold
-                        Layout.fillWidth: true
-                    }
-                    Caption {
-                        text: packageCard.modelData.factory ? qsTr("Factory") : qsTr("Installed")
-                    }
+            // A catalog reply during pairing must not build every hidden card.
+            // Keep a loaded card until this catalog is replaced.
+            property bool prepared: false
+            active: prepared || !page.inSwipeView || page.currentSwipePage
+            visible: status === Loader.Ready
+            asynchronous: true
+            onLoaded: prepared = true
+            sourceComponent: PackageCard { modelData: entry.modelData }
+        }
+    }
+    component PackageCard: AppCard {
+        id: packageCard
+        required property var modelData
+        objectName: "packageCard-" + modelData.id
+        implicitHeight: content.implicitHeight + topPadding + bottomPadding
+        ColumnLayout {
+            id: content
+            anchors.fill: parent
+            spacing: 12
+            RowLayout {
+                AppIcon {
+                    name: "grid"
+                    width: 22
+                    height: 22
+                    tint: Theme.accent
+                }
+                Label {
+                    text: packageCard.modelData.name
+                    textFormat: Text.PlainText
+                    font.pixelSize: 20
+                    font.weight: Font.DemiBold
+                    Layout.fillWidth: true
                 }
                 Caption {
-                    text: packageCard.modelData.id + " · " + packageCard.modelData.publisher + " · v" + packageCard.modelData.version
-                    Layout.fillWidth: true
+                    text: packageCard.modelData.factory ? qsTr("Factory") : qsTr("Installed")
                 }
-                Flow {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: childrenRect.height
-                    spacing: 8
-                    Repeater {
-                        model: packageCard.modelData.components
-                        delegate: Row {
-                            required property var modelData
-                            spacing: 8
-                            AppButton {
-                                objectName: modelData.service ? "manageService-" + packageCard.modelData.id + "/" + modelData.id : ""
-                                text: modelData.service ? qsTr("Manage service %1").arg(modelData.id) : modelData.type === 3 ? qsTr("Apply theme") : modelData.type === 4 ? qsTr("Use language") : qsTr("Open %1").arg(modelData.id)
-                                iconName: modelData.service ? "settings" : "play"
-                                available: page.canManagePackages
-                                onClicked: {
-                                    if (modelData.type === 3)
-                                        hub.setRole(4, packageCard.modelData.id, modelData.id);
-                                    else if (modelData.type === 4)
-                                        hub.setRole(5, packageCard.modelData.id, modelData.id);
-                                    else
-                                        hub.openComponent(packageCard.modelData.id, modelData.id);
-                                }
-                            }
-                            AppButton {
-                                visible: modelData.type === 2
-                                text: qsTr("Use as clock")
-                                iconName: "watch"
-                                available: page.canManagePackages
-                                onClicked: hub.setRole(1, packageCard.modelData.id, modelData.id)
+            }
+            Caption {
+                text: packageCard.modelData.id + " · " + packageCard.modelData.publisher + " · v" + packageCard.modelData.version
+                Layout.fillWidth: true
+            }
+            Flow {
+                Layout.fillWidth: true
+                Layout.preferredHeight: childrenRect.height
+                spacing: 8
+                Repeater {
+                    model: packageCard.modelData.components
+                    delegate: Row {
+                        required property var modelData
+                        visible: modelData.canOpen
+                        spacing: 8
+                        AppButton {
+                            objectName: (modelData.service ? "manageService-" : "openComponent-") + packageCard.modelData.id + "/" + modelData.id
+                            text: modelData.service ? qsTr("Manage service %1").arg(modelData.id) : modelData.type === 3 ? qsTr("Apply theme") : modelData.type === 4 ? qsTr("Use language") : qsTr("Open %1").arg(modelData.id)
+                            iconName: modelData.service ? "settings" : "play"
+                            available: page.canManagePackages
+                            onClicked: {
+                                if (modelData.type === 3)
+                                    hub.setRole(4, packageCard.modelData.id, modelData.id);
+                                else if (modelData.type === 4)
+                                    hub.setRole(5, packageCard.modelData.id, modelData.id);
+                                else
+                                    hub.openComponent(packageCard.modelData.id, modelData.id);
                             }
                         }
-                    }
-                    AppButton {
-                        iconName: "shield"
-                        text: qsTr("Permissions")
-                        onClicked: { hub.select(packageCard.modelData.id); page.currentTab = 1; }
-                    }
-                    AppButton {
-                        visible: !packageCard.modelData.factory
-                        iconName: "left"
-                        text: qsTr("Roll back")
-                        available: page.canManagePackages
-                        onClicked: hub.rollback(packageCard.modelData.id)
-                    }
-                    AppButton {
-                        visible: !packageCard.modelData.factory
-                        iconName: "close"
-                        text: qsTr("Remove")
-                        available: page.canManagePackages
-                        onClicked: {
-                            removal.packageId = packageCard.modelData.id;
-                            removal.open();
+                        AppButton {
+                            objectName: "setClock-" + packageCard.modelData.id + "/" + modelData.id
+                            visible: modelData.canSetClock
+                            text: qsTr("Use as clock")
+                            iconName: "watch"
+                            available: page.canManagePackages
+                            onClicked: hub.setRole(1, packageCard.modelData.id, modelData.id)
                         }
+                    }
+                }
+                AppButton {
+                    iconName: "shield"
+                    text: qsTr("Permissions")
+                    onClicked: { hub.select(packageCard.modelData.id); page.currentTab = 1; }
+                }
+                AppButton {
+                    visible: !packageCard.modelData.factory
+                    iconName: "left"
+                    text: qsTr("Roll back")
+                    available: page.canManagePackages
+                    onClicked: hub.rollback(packageCard.modelData.id)
+                }
+                AppButton {
+                    visible: !packageCard.modelData.factory
+                    iconName: "close"
+                    text: qsTr("Remove")
+                    available: page.canManagePackages
+                    onClicked: {
+                        removal.packageId = packageCard.modelData.id;
+                        removal.open();
                     }
                 }
             }

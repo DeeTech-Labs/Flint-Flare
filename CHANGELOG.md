@@ -9,6 +9,8 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
+- Pin IgniteSDK `a453e55` for Spark’s 14 factory packages. Preview Classic and Orbit with the simulated local time. Open Events in the simulator to create and edit local entries. [Compare the factory files with an OS build](docs/en/BUILD.md#compare-the-spark-factory-packages).
+- Use Spark’s IgniteSDK `205a991` factory packages in the simulator. The four-row app list includes Watch faces, Alarms and Countdown. Settings saves the screen timeout. Only a physical watch controls its panel and backlight.
 - Update IgniteSDK to `6534eb5` so the simulator reports failed recovery, validates rollback targets before stopping apps, restores the selected theme and language after rollback, and repaints changed images and fonts that reuse resource IDs.
 - Pin IgniteSDK `f73d57a` for a faster slide from the watch face to Apps. The simulator still loads mutable packages on demand.
 - Pin IgniteSDK `b214d7a` for launcher preview and localization fixes. Device adapters can prepare the preview during idle time. Flare keeps its on-demand loading path.
@@ -25,6 +27,10 @@ Application versions in `CMakeLists.txt` aim to follow
 - Require SDK development contract `0x20261115` and FLM3 packages with component-local budgets, permissions, capabilities and Lua sections. See [background services](docs/en/background-services.md).
 
 ### Added
+- Add an opt-in Linux BLE UI test for accelerated Mesa GLX with animations, private D-Bus and GUI thread timing diagnostics. See the [build guide](docs/en/BUILD.md#optional-gpu-check-on-linux).
+- Use mouse or touch gestures in the local Spark preview. Swipe to Apps, hold the watch face to open the chooser and interact with launcher rows. Button-only apps retain click input. Physical watch previews remain read-only.
+- Choose a fixed watch offset or follow this computer’s time zone in My watch. Flare checks for daylight saving and zone changes while connected and confirms the offset on reconnect. Offline watches keep their last offset. The automatic UTC sync preference is separate.
+- Test builds now require Qt Test for the offline time zone suite.
 - Refresh the USB port list without disconnecting. Flare keeps the selected path if it is still present and checks it again before connecting. A missing port clears the selection.
 - Explicit background service monitoring, execution/autostart permissions and start/stop/pause/resume/revoke actions through the shared Core, with metadata-only diagnostics and a virtual low-energy simulator policy.
 - Sensor availability/state catalog, explicitly enabled diagnostic leases, bounded sampling and local simulation controls through the shared SDK Core.
@@ -51,6 +57,11 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+- Keep a manual UTC sync request when the watch offset check is still running. If the check fails, the request can still set UTC within its original deadline. Automatic sync continues to require a confirmed offset in follow mode.
+- Show devices that BlueZ adds while Flare is reading the initial discovery list on Linux. Apply additions, removals and property updates in order before showing the results.
+- Hide direct launch actions for internal factory screens in Ignite Hub while keeping the launcher, package details and all user components available. Remove obsolete USB auto-connect and serial-monitor pairing hints from both translation catalogs.
+- Defer hidden Ignite Hub cards and watch details during connection and pairing. Load cards asynchronously when the user opens the catalog.
+- Show Use as clock only for watch faces that declare the clock role, even in mixed packages. Other faces remain available to open once.
 - Reject mismatched Linux pairing codes immediately in BlueZ and request closure of the watch pairing window over trusted USB. Report missing confirmation without affecting a new session.
 - Keep the current session if the selected USB port disappears or its reported adapter details change during the connection check.
 - Keep the current page aligned when resizing the window with animations enabled so connection controls remain clickable.
@@ -59,6 +70,8 @@ Application versions in `CMakeLists.txt` aim to follow
 - Keep Linux GATT connection, service discovery, subscription and writes asynchronous. Cancelling discards delayed replies and releases the Flare subscription without closing a pre-existing connection.
 - Pair asynchronously with BlueZ on Linux. New pairings require explicit six-digit confirmation and a verified paired state. Cancelling a request discards its pending code and late replies.
 - Keep Linux Bluetooth discovery responsive while BlueZ is slow. Cancelling or restarting a scan releases only that scan's session. Disconnect requests and pairing agent removal no longer wait for a BlueZ reply.
+- Offline UI checks now advance on simulator replies and rendered frames. They verify each page at both widths, confirm UTC after reconnect, and reject late success or a failed screenshot write. The existing 15-second and 20-second deadlines are unchanged.
+- When following the computer’s time zone, Flare now confirms the watch offset before sending UTC automatically. This prevents alarms from firing at the old local time when the watch first gets a valid clock. If confirmation fails or times out, Flare skips automatic UTC sync and reports the error.
 - Close a stalled Bluetooth session if a fragment write goes unconfirmed, even when the watch has already replied.
 - Check the active package and component before and after fetching a remote frame. Preview discards frames that cross a screen change.
 - Wait for device information before installing or previewing remote packages. Ignite Hub and Preview now check internal and external memory against the connected device's separate limits.

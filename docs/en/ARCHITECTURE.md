@@ -6,9 +6,15 @@ The QML shell and reusable visual components remain under `qml/`. Existing icons
 
 `src/platform_app/` contains PlatformClient, IgniteHub, Studio, Preview and CompanionService. These services use binary typed method IDs and the shared v1 codecs. They do not expose old textual commands or a compatibility facade to QML.
 
-In the overview, watch settings and diagnostics, `WatchPreview` shows the `flint_spark` display with a corner radius of 43 pixels at 280×240. The radius scales with the image. QML draws the corners only in the preview. Saved PNGs contain the full rectangular 280×240 frame.
+In **Overview → Watch screen**, watch settings and diagnostics, `WatchPreview` shows the `flint_spark` display with a corner radius of 43 pixels at 280×240. The radius scales with the image. QML draws the corners only in the preview. Saved PNGs contain the full rectangular 280×240 frame.
+
+After selecting **Start simulator** on the connection screen, `WatchPreview` maps a single mouse or touch contact to the 280×240 screen, accounting for scaling and rounded corners. Leaving the screen, losing focus or disabling the preview cancels the contact. A change in Runtime generation prevents the rest of a gesture from reaching the next app. Core recognizes watch face holds and swipes. Apps without touch input receive button events outside the bottom Home gesture area.
 
 `src/device/` contains only the reusable Qt Bluetooth/BlueZ hardware lifecycle. `platform/` is the pinned Flint IgniteSDK submodule containing the portable Core, package manager, Runtime, ResourceManager, event queue, renderer, compiler and contracts. The simulator executes that same Core in an isolated temporary directory.
+
+The Ignite Studio panel on the Installed applications tab of Ignite Hub builds projects. For each component, `IgniteHub` checks for type `watchface` and role `clock` before offering **Use as clock** or sending `role_set`. A one-time `launch` does not require that role.
+
+Ignite Hub keeps metadata for every component. The SDK’s `launcherApp` function determines which factory apps can open directly. Hub also allows opening the launcher itself (`system.launcher/main`). Core opens boot, status and operation screens. Of the four `system.calendar` components, only `main` opens directly. The others need a selected date or a draft. This filter does not apply to user packages.
 
 The first complete `info` reply in a session enables installation and starts active remote Preview. Both use the independent internal and external limits from `info`, the capabilities from `hello` and the SDK default instruction limit, which the device does not transmit. A zero external budget is valid. The Preview cache key includes both memory limits.
 
@@ -16,7 +22,11 @@ The `scene` response carries no package identity. Remote Preview reads `info` be
 
 Hub associates permission writes with the package selection and tracks the read generation separately. After all outstanding writes reply, Hub reads the resulting grants and retains write errors. A failed durable revocation can still block access in memory. The warning stays with the package until Core confirms a successful grants table write via `permission_set` or the session ends.
 
-PC time synchronization has one five-second deadline covering queueing, `time_set` and `time_status`. PlatformClient samples the PC clock at dispatch. BLE waits for the last fragment's write acknowledgement before accepting a new frame. Each fragment has a separate 30-second timer. Missing acknowledgement closes the session even if a command reply arrived earlier. Expiration drops queued synchronization requests. A transmitted command can still take effect, and its late reply cannot confirm a retry.
+`WatchTimeZone` runs independently of the settings panel. Flare stores only the opt-in flag `connection/followComputerTimeZone` in `QSettings`. On connection and when the panel opens, it reads `utc_offset` with `settings_get`. Manual writes require explicit action. In follow mode it checks the computer offset on read, after UTC synchronization and every 30 seconds. Timer ticks with an unchanged offset generate no traffic. A change triggers a fresh read and `settings_set` only if the offsets differ. The protocol carries an absolute offset in whole minutes from −720 to +840, without zone names or daylight saving rules. Readback verifies writes and preserves write errors until retry. Disconnect clears the confirmed value and stops polling.
+
+While WatchTimeZone checks the offset, PlatformClient records the initiating action as `PreparingManual` or `PreparingAutomatic`. Duplicate requests cannot change that action or extend its deadline. A manual request can still send UTC after a failed check. In follow mode automatic sync queues `time_set` only when the watch offset matches the current computer offset, including readback after a write. This prevents the first valid epoch from triggering alarms in the previous zone. A failed check ends automatic sync without sending UTC. Disconnect cancels the wait. Reading a manual offset does not block UTC sync.
+
+PC time synchronization has one five-second deadline covering offset confirmation, queueing, `time_set` and `time_status`. PlatformClient samples the PC clock at dispatch. BLE waits for the last fragment's write acknowledgement before accepting a new frame. Each fragment has a separate 30-second timer. Missing acknowledgement closes the session even if a command reply arrived earlier. Expiration drops queued synchronization requests. A transmitted command can still take effect, and its late reply cannot confirm a retry.
 
 The complete [shared specification](../../platform/README.md) defines installed formats, consent, transactions, trust and explicit unsupported features.
 
@@ -29,7 +39,7 @@ If a `changed` handler synchronously disconnects or replaces the device during t
 
 With `CapSessionClose`, USB shutdown sends `session_close` and asynchronously waits up to 100 ms for its ACK. Late installation replies cannot complete shutdown. Without confirmation, check the installation catalog after reconnecting. The SDK provider lease releases an abandoned binding.
 
-The watch Bluetooth policy is exposed only with `CapBlePolicy`. Flare reads it at handshake, displays confirmed settings and blocks duplicate writes until a reply. Errors preserve the displayed policy. Re-enabling a disabled radio requires USB. Companion consent and Ignite Hub never change this setting.
+The watch Bluetooth policy is exposed only with `CapBlePolicy`. Flare reads it at handshake, displays confirmed settings and blocks duplicate writes until a reply. Errors preserve the displayed policy. On Spark, users can turn the radio back on in **Settings → Bluetooth**. Re-enabling it from Flare requires USB. Companion consent and Ignite Hub never change this setting.
 
 Disconnect cancels resumable install verification only before publication starts. Beyond that boundary the SDK completes durable publication and discards the old session reply. After reconnect Hub refreshes the catalog; losing the connection/ACK does not prove installation cancellation. Wire method/request ID and the 45-second timeout are unchanged.
 
@@ -41,6 +51,11 @@ If the scan fails, check that Bluetooth is enabled and try again.
 Flare opens a separate D-Bus connection for each scan. Ending a scan
 releases only its own session, so the system discovery indicator can
 stay active while another client scans.
+
+Flare subscribes to the selected BlueZ owner before requesting the initial
+object list. It applies device additions, removals and property updates received
+while waiting for the reply in arrival order. The initial results appear only
+after BlueZ confirms the scan. Cancelling discards the queued changes.
 
 Discovery, BLE filtering and stop requests run asynchronously. Cancellation
 immediately excludes results from the old session. If BlueZ acknowledges

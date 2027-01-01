@@ -85,6 +85,123 @@ void errorsAndLifetime(Bluez &bluez) {
     CHECK(bluez.pending.isEmpty() && !session.scanning());
 }
 
+void addDevice(Bluez &bluez, const QString &path, const QVariantMap &properties) {
+    auto signal = QDBusMessage::createSignal("/", manager, "InterfacesAdded");
+    signal << QVariant::fromValue(QDBusObjectPath(path))
+           << QVariant::fromValue(Interfaces{{device, properties}});
+    CHECK(bluez.bus.send(signal));
+}
+
+void removeInterface(Bluez &bluez, const QString &path, const QString &interface) {
+    auto signal = QDBusMessage::createSignal("/", manager, "InterfacesRemoved");
+    signal << QVariant::fromValue(QDBusObjectPath(path)) << QStringList{interface};
+    CHECK(bluez.bus.send(signal));
+}
+
+void discoverySnapshot(Bluez &bluez) {
+    BluezDiscoverySession session;
+    QList<QBluetoothDeviceInfo> devices;
+    int failures = 0;
+    QObject::connect(&session, &BluezDiscoverySession::discovered, &session,
+        [&](const auto &info) { devices.append(info); });
+    QObject::connect(&session, &BluezDiscoverySession::failed, &session, [&] { ++failures; });
+    const auto begin = [&] {
+        session.start();
+        return bluez.take("GetManagedObjects");
+    };
+    const auto start = [&] {
+        bluez.reply(bluez.take("SetDiscoveryFilter"));
+        const auto request = bluez.take("StartDiscovery");
+        CHECK(devices.isEmpty());
+        bluez.reply(request);
+        return request;
+    };
+    const auto stop = [&](const QDBusMessage &request) {
+        session.stop();
+        bluez.reply(bluez.stop(request));
+        devices.clear();
+    };
+
+    // Another client is already discovering. Spark appears after the snapshot was taken.
+    const auto list = begin();
+    auto snapshot = bluez.objects;
+    snapshot.remove(QDBusObjectPath(peer));
+    addDevice(bluez, peer, bluez.properties);
+    CHECK(bluez.bus.send(list.createReply(QVariant::fromValue(snapshot))));
+    const auto started = start();
+    bluez.changed(
+        peer, device, {{"Alias", "Found during enumeration"}, {"UUIDs", QStringList{uuid}}});
+    until(
+        [&] { return !devices.isEmpty() && devices.last().name() == "Found during enumeration"; });
+    CHECK(BleTransport::isCandidate(devices.last()));
+    stop(started);
+
+    // A property-only delta updates the existing snapshot entry, including invalidations.
+    const auto changed = begin();
+    auto update =
+        QDBusMessage::createSignal(peer, "org.freedesktop.DBus.Properties", "PropertiesChanged");
+    update << device << QVariantMap{{"Name", "Updated name"}} << QStringList{"Alias"};
+    CHECK(bluez.bus.send(update));
+    bluez.reply(changed);
+    const auto updated = start();
+    until([&] { return !devices.isEmpty(); });
+    CHECK(devices.size() == 1 && devices.first().name() == "Updated name");
+    stop(updated);
+
+    // Removals and re-additions must be applied in order.
+    const auto stale = begin();
+    const auto transient = adapter + "/dev_01_23_45_67_89_CD";
+    auto properties = bluez.properties;
+    properties["Address"] = "01:23:45:67:89:CD";
+    addDevice(bluez, transient, properties);
+    removeInterface(bluez, transient, device);
+    bluez.changed(transient, device, {{"Alias", "Removed"}});
+    removeInterface(bluez, peer, device);
+    bluez.changed(peer, device, {{"Alias", "Stale"}});
+    addDevice(bluez, peer, bluez.properties);
+    bluez.changed(peer, device, {{"Alias", "Replacement"}});
+    bluez.reply(stale);
+    const auto replaced = start();
+    until([&] { return !devices.isEmpty(); });
+    CHECK(devices.size() == 1 && devices.first().name() == "Replacement");
+    stop(replaced);
+
+    // A stale snapshot cannot restore a removed device or adapter.
+    const auto removed = begin();
+    removeInterface(bluez, peer, device);
+    bluez.reply(removed);
+    const auto empty = start();
+    heartbeat();
+    CHECK(devices.isEmpty());
+    stop(empty);
+
+    const auto lost = begin();
+    removeInterface(bluez, adapter, adapterInterface);
+    bluez.reply(lost);
+    until([&] { return failures == 1; });
+    CHECK(!session.scanning() && bluez.pending.isEmpty());
+
+    const auto poweredOff = begin();
+    bluez.changed(adapter, adapterInterface, {{"Powered", false}});
+    bluez.reply(poweredOff);
+    until([&] { return failures == 2; });
+    CHECK(!session.scanning() && bluez.pending.isEmpty());
+
+    // Cancelling a pending snapshot must discard its events and ignore its late reply.
+    const auto cancelled = begin();
+    addDevice(bluez, peer, bluez.properties);
+    session.stop();
+    const auto fresh = begin();
+    CHECK(fresh.service() != cancelled.service());
+    CHECK(bluez.bus.send(fresh.createReply(QVariant::fromValue(snapshot))));
+    const auto running = start();
+    bluez.reply(cancelled);
+    bluez.changed(peer, device, {{"Alias", "Unknown"}});
+    heartbeat();
+    CHECK(devices.isEmpty() && failures == 2 && bluez.pending.isEmpty());
+    stop(running);
+}
+
 void deviceDiscovery(Bluez &bluez) {
     BluezDiscoverySession session;
     QList<QBluetoothDeviceInfo> devices;
@@ -97,21 +214,13 @@ void deviceDiscovery(Bluez &bluez) {
     CHECK(BleTransport::isCandidate(devices.first()));
     auto foreign = bluez.properties;
     foreign["Adapter"] = QVariant::fromValue(QDBusObjectPath("/org/bluez/hci2"));
-    auto ignored = QDBusMessage::createSignal("/", manager, "InterfacesAdded");
-    ignored << QVariant::fromValue(QDBusObjectPath("/org/bluez/hci2/dev_01_23_45_67_89_AB"))
-            << QVariant::fromValue(Interfaces{{device, foreign}});
-    CHECK(bluez.bus.send(ignored));
+    addDevice(bluez, "/org/bluez/hci2/dev_01_23_45_67_89_AB", foreign);
     bluez.changed(peer, device, {{"Alias", "Renamed"}, {"UUIDs", QStringList{uuid}}});
     until([&] { return devices.size() == 2; });
     CHECK(devices.last().name() == "Renamed" && BleTransport::isCandidate(devices.last()));
-    auto removed = QDBusMessage::createSignal("/", manager, "InterfacesRemoved");
-    removed << QVariant::fromValue(QDBusObjectPath(peer)) << QStringList{device};
-    CHECK(bluez.bus.send(removed));
+    removeInterface(bluez, peer, device);
     bluez.changed(peer, device, {{"Alias", "Stale"}});
-    auto added = QDBusMessage::createSignal("/", manager, "InterfacesAdded");
-    added << QVariant::fromValue(QDBusObjectPath(peer))
-          << QVariant::fromValue(Interfaces{{device, bluez.properties}});
-    CHECK(bluez.bus.send(added));
+    addDevice(bluez, peer, bluez.properties);
     until([&] { return devices.size() >= 3; });
     CHECK(devices.size() == 3 && devices.last().name() == "FlinT Spark");
     bluez.changed(adapter, adapterInterface, {{"Powered", false}});
@@ -616,6 +725,7 @@ int main(int argc, char **argv) {
         } else {
             cancellation(bluez);
             errorsAndLifetime(bluez);
+            discoverySnapshot(bluez);
             deviceDiscovery(bluez);
             ownershipAndDeadline(bluez);
         }

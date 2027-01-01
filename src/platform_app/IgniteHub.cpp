@@ -1,4 +1,5 @@
 #include "IgniteHub.h"
+#include <flint/icons.h>
 #include <QCryptographicHash>
 #include <QFile>
 #include <QTemporaryFile>
@@ -81,11 +82,14 @@ void IgniteHub::page(uint32_t offset, uint64_t generation) {
             }
             for (unsigned i = 0; i < count; ++i) {
                 QVariantMap p;
-                p["id"] = QString::fromStdString(r.text(64));
+                flint::Installed installed;
+                installed.manifest.id = r.text(64);
+                p["id"] = QString::fromStdString(installed.manifest.id);
                 p["name"] = QString::fromStdString(r.text(96));
                 p["publisher"] = QString::fromStdString(r.text(64));
                 p["version"] = qulonglong(r.n());
-                p["factory"] = bool(r.n(1));
+                installed.factory = bool(r.n(1));
+                p["factory"] = installed.factory;
                 auto componentCount = r.n(2);
                 if (componentCount > 32) {
                     message_ = "Некорректный компонент";
@@ -95,11 +99,22 @@ void IgniteHub::page(uint32_t offset, uint64_t generation) {
                 QVariantList components;
                 for (unsigned j = 0; j < componentCount; ++j) {
                     QVariantMap c;
-                    c["id"] = QString::fromStdString(r.text(64));
-                    const auto type = flint::Component(r.n(2));
-                    c["type"] = int(type);
-                    c["service"] = type == flint::Component::service;
-                    c["role"] = int(r.n(1));
+                    flint::ComponentInfo component;
+                    component.id = r.text(64);
+                    component.type = flint::Component(r.n(2));
+                    component.role = flint::Role(r.n(1));
+                    c["id"] = QString::fromStdString(component.id);
+                    c["type"] = int(component.type);
+                    c["service"] = component.type == flint::Component::service;
+                    c["role"] = int(component.role);
+                    c["canSetClock"] = component.type == flint::Component::watchface &&
+                        component.role == flint::Role::clock;
+                    // Keep every component in the catalog. Internal factory screens need
+                    // Core context, but the launcher itself can also open directly in Hub.
+                    c["canOpen"] = !installed.factory || component.type != flint::Component::app ||
+                        flint::launcherApp(installed, component) ||
+                        (installed.manifest.id == "system.launcher" && component.id == "main" &&
+                            component.role == flint::Role::launcher);
                     components.append(c);
                 }
                 p["components"] = components;
@@ -328,28 +343,33 @@ void IgniteHub::packageAction(flint::Method method, flint::Bytes payload) {
     if (busy())
         emit changed();
 }
-void IgniteHub::openComponent(const QString &id, const QString &component) {
-    if (busy() || !client_->connected())
-        return;
-    for (const auto &entry : std::as_const(packages_)) {
+QVariantMap IgniteHub::componentInfo(const QString &id, const QString &component) const {
+    for (const auto &entry : packages_) {
         const auto package = entry.toMap();
         if (package.value("id") != id)
             continue;
         for (const auto &item : package.value("components").toList()) {
             const auto row = item.toMap();
-            if (row.value("id") != component)
-                continue;
-            if (row.value("service").toBool()) {
-                emit manageServicesRequested();
-                return;
-            }
-            flint::Writer w;
-            w.text(id.toStdString());
-            w.text(component.toStdString());
-            packageAction(flint::Method::launch, std::move(w.data));
-            return;
+            if (row.value("id") == component)
+                return row;
         }
     }
+    return {};
+}
+void IgniteHub::openComponent(const QString &id, const QString &component) {
+    if (busy() || !client_->connected())
+        return;
+    const auto row = componentInfo(id, component);
+    if (!row.value("canOpen").toBool())
+        return;
+    if (row.value("service").toBool()) {
+        emit manageServicesRequested();
+        return;
+    }
+    flint::Writer w;
+    w.text(id.toStdString());
+    w.text(component.toStdString());
+    packageAction(flint::Method::launch, std::move(w.data));
 }
 void IgniteHub::remove(const QString &id) {
     flint::Writer w;
@@ -362,6 +382,9 @@ void IgniteHub::rollback(const QString &id) {
     packageAction(flint::Method::rollback, std::move(w.data));
 }
 void IgniteHub::setRole(int role, const QString &id, const QString &component) {
+    if (role == int(flint::Role::clock) &&
+        !componentInfo(id, component).value("canSetClock").toBool())
+        return;
     flint::Writer w;
     w.n(role, 1);
     w.text((id + "/" + component).toStdString());

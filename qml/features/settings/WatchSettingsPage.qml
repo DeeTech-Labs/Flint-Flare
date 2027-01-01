@@ -12,11 +12,21 @@ AppPage {
     onSessionChanged: settingsExpanded = false
     Connections {
         target: page.session
-        function onDisconnected() { page.settingsExpanded = false; }
+        function onDisconnected() {
+            page.settingsExpanded = false;
+            content.prepared = false;
+        }
     }
 
     Loader {
+        id: content
         objectName: "watchContent"
+        // Prepare the adjacent watch page from Overview. Reconnecting on the
+        // connection page must not keep rebuilding the watch and its preview.
+        property bool prepared: false
+        active: prepared || !page.inSwipeView || page.currentSwipePage || page.SwipeView.isNextItem
+        asynchronous: !page.currentSwipePage
+        onLoaded: prepared = page.session.connected
         Layout.fillWidth: true
         sourceComponent: page.session.connected ? watchDetails : emptyState
     }
@@ -208,7 +218,7 @@ AppPage {
                     }
                     Caption {
                         Layout.fillWidth: true
-                        text: qsTr("After disabling Bluetooth, reconnect via USB to enable it. Companion consent is separate.")
+                        text: qsTr("Turn Bluetooth back on in Settings on Spark or reconnect via USB to enable it in Flare. Companion consent is separate.")
                     }
                 }
             }

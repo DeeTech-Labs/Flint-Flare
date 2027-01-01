@@ -18,17 +18,28 @@
             "Hide watch settings": "Hide watch settings",
             "Watch settings": "Watch settings",
             "Bluetooth availability": "Bluetooth availability",
-            "After disabling Bluetooth, reconnect via USB to enable it. Companion consent is separate.": "After disabling Bluetooth, reconnect via USB to enable it. Companion consent is separate."
+            "Turn Bluetooth back on in Settings on Spark or reconnect via USB to enable it in Flare. Companion consent is separate.": "Turn Bluetooth back on in Settings on Spark or reconnect via USB to enable it in Flare. Companion consent is separate."
         },
         "WatchControls": {
             "Restore factory components?": "Restore factory components?",
             "This will restore the watch’s factory components. Continue?": "This will restore the watch’s factory components. Continue?",
-            "Time and display": "Time and display",
-            "Set the UTC offset in minutes. Clock, theme and language are provided by Ignite packages.": "Set the UTC offset in minutes. Clock, theme and language are provided by Ignite packages.",
-            "UTC offset, minutes": "UTC offset, minutes",
             "Apply to watch": "Apply to watch",
             "Sync time": "Sync time",
-            "Restore factory components": "Restore factory components"
+            "Restore factory components": "Restore factory components",
+            "Time and time zone": "Time and time zone",
+            "This computer": "This computer",
+            "Watch": "Watch",
+            "Unavailable": "Unavailable",
+            "Follow this computer’s time zone": "Follow this computer’s time zone",
+            "Flare updates the offset on every connected watch, including daylight saving changes. Offline, the watch keeps its last offset until reconnection.": "Flare updates the offset on every connected watch, including daylight saving changes. Offline, the watch keeps its last offset until reconnection.",
+            "Set a fixed UTC offset from −12:00 to +14:00. Include the sign, for example +05:45. The watch won’t adjust for daylight saving time.": "Set a fixed UTC offset from −12:00 to +14:00. Include the sign, for example +05:45. The watch won’t adjust for daylight saving time.",
+            "Manual UTC offset": "Manual UTC offset",
+            "Enter an offset between −12:00 and +14:00.": "Enter an offset between −12:00 and +14:00.",
+            "Checking the watch offset…": "Checking the watch offset…",
+            "Retry": "Retry",
+            "Syncing UTC…": "Syncing UTC…",
+            "UTC synchronized": "UTC synchronized",
+            "Sync UTC separately from the time zone.": "Sync UTC separately from the time zone."
         },
         "DeviceInfoCard": {
             "Unavailable": "Unavailable",
@@ -38,6 +49,10 @@
             "Device profile": "Device profile",
             "External RAM budget": "External RAM budget",
             "Build: %1": "Build: %1"
+        },
+        "WatchTimeZone": {
+            "Could not confirm the watch offset. %1": "Could not confirm the watch offset. %1",
+            "This computer’s offset cannot be represented on the watch.": "This computer’s offset cannot be represented on the watch."
         }
     }
 }

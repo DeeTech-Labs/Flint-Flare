@@ -1,14 +1,25 @@
+#include "localization/Localization.h"
+#include "platform_app/IgniteHub.h"
 #include "platform_app/PlatformClient.h"
 #include "platform_app/Preview.h"
+#include "platform_app/Studio.h"
 #include <vector>
 
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QSet>
 #include <QSettings>
+#include <QQmlContext>
+#include <QQmlEngine>
+#include <QQmlIncubator>
+#include <QQuickItem>
+#include <QQuickView>
+#include <QTest>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QWheelEvent>
 #include <cstdio>
 #ifdef Q_OS_LINUX
 #include <cstdlib>
@@ -23,6 +34,9 @@
         }                                                                                          \
     } while (false)
 struct PlatformClientTestAccess {
+    static void markRemote(PlatformClient &client) {
+        client.connected_ = true;
+    }
     static bool reply(PlatformClient &client, flint::Method method, flint::Error error,
         const flint::Bytes &payload = {}) {
         if (!client.pending_ || client.pending_->frame.method != method)
@@ -88,6 +102,257 @@ static bool matchesRenderer(PlatformClient &client, const QImage &actual) {
         }
     return actual == expected;
 }
+static int gestures() {
+    PlatformClient client;
+    Preview preview(&client);
+    client.setAutoSyncTime(false);
+    client.startSimulator();
+    CHECK(waitFor([&] { return client.connected() && client.packageBudgetKnown(); }));
+    auto *core = client.simulator();
+    const auto active = [&] { return core->runtime().manifest().id; };
+    CHECK(active() == "system.clock");
+    QQuickView view;
+    view.engine()->rootContext()->setContextProperty("preview", &preview);
+    view.engine()->addImageProvider("ignite", new PreviewProvider(&preview));
+    view.setInitialProperties({{"session", QVariant::fromValue(&client)}});
+    view.setResizeMode(QQuickView::SizeRootObjectToView);
+    view.resize(620, 490);
+    view.setSource(QUrl("qrc:/tests/preview_gestures.qml"));
+    CHECK(view.status() == QQuickView::Ready);
+    view.show();
+    CHECK(QTest::qWaitForWindowExposed(&view));
+    auto *area = view.rootObject()->findChild<QQuickItem *>("previewTouch");
+    CHECK(area && area->width() > 280 && area->height() > 240);
+    auto point = [&](int x, int y) {
+        return area->mapToScene({x * area->width() / 280, y * area->height() / 240}).toPoint();
+    };
+    const auto down = [&](int x, int y) {
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, point(x, y));
+    };
+    const auto up = [&](int x, int y) {
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, point(x, y));
+    };
+    const auto move = [&](int x, int y) { QTest::mouseMove(&view, point(x, y)); };
+    const auto tap = [&](int x, int y) { down(x, y); up(x, y); };
+
+    down(0, 0); // Outside the rounded screen.
+    CHECK(client.advanceSimulation(650));
+    up(0, 0);
+    CHECK(!contains(client, "Watch faces"));
+    down(140, 120);
+    CHECK(client.advanceSimulation(610) && contains(client, "Watch faces"));
+    up(140, 120);
+    tap(31, 28);
+    CHECK(!contains(client, "Watch faces"));
+
+    down(142, 10);
+    move(145, 36);
+    up(150, 90);
+    CHECK(client.advanceSimulation(50) && contains(client, "Brightness"));
+    down(140, 180);
+    move(140, 90);
+    up(140, 90);
+    CHECK(client.advanceSimulation(50) && !contains(client, "Brightness"));
+
+    down(200, 120);
+    move(70, 120);
+    preview.setInputFocus(false);
+    up(70, 120);
+    CHECK(client.advanceSimulation(1100) && active() == "system.clock");
+    down(200, 120);
+    move(70, 120);
+    move(-10, 120); // A drag outside the screen cancels, even if the pointer returns.
+    up(70, 120);
+    CHECK(client.advanceSimulation(1100) && active() == "system.clock");
+    down(200, 120);
+    move(70, 120);
+    up(70, 120);
+    CHECK(client.advanceSimulation(1100) && active() == "system.launcher");
+    CHECK(waitFor([&] { return matchesRenderer(client, preview.image()); }));
+    FlintRender::Scene scene;
+    CHECK(core->scene(scene) == flint::Error::ok);
+    // Factory order varies by filesystem. The Settings gear has a transparent centre.
+    int visibleIcons = 0;
+    const auto frame = preview.image();
+    for (int i = 0; i < scene.count; ++i) {
+        const auto &icon = scene.ops[i];
+        if (icon.kind != FlintRender::CatalogIcon)
+            continue;
+        const QRect bounds(icon.x, icon.y, icon.w, icon.h);
+        CHECK(bounds.size() == QSize(48, 48) && frame.rect().contains(bounds));
+        const auto pixels = frame.copy(bounds);
+        QImage blank(pixels.size(), pixels.format());
+        blank.fill(pixels.pixel(0, 0));
+        CHECK(pixels != blank);
+        ++visibleIcons;
+    }
+    CHECK(visibleIcons == 4);
+
+    // The first launcher row must be selected by its coordinates, once only.
+    const auto generation = core->runtime().generation();
+    down(110, 35);
+    move(130, 35);
+    move(110, 35);
+    up(110, 35);
+    CHECK(client.advanceSimulation(50) && core->runtime().generation() == generation);
+    tap(110, 35);
+    CHECK(waitFor([&] { return active() != "system.launcher"; }));
+    CHECK(core->runtime().generation() != generation);
+    CHECK(view.rootObject()->property("currentIndex").toInt() == 0);
+    CHECK(core->launch("system.clock", "main") == flint::Error::ok);
+    preview.refresh();
+    view.resize(300, 410);
+    CHECK(waitFor([&] { return area->width() < 280; }));
+    auto *touch = QTest::createTouchDevice();
+    QTest::touchEvent(&view, touch).press(0, point(200, 110), &view);
+    QTest::touchEvent(&view, touch).move(0, point(60, 110), &view);
+    QTest::touchEvent(&view, touch).release(0, point(60, 110), &view);
+    CHECK(client.advanceSimulation(1100) && active() == "system.launcher");
+    CHECK(view.rootObject()->property("currentIndex").toInt() == 0);
+    const auto pos = point(140, 100);
+    QWheelEvent wheel(pos, view.mapToGlobal(pos), {}, {0, 120}, Qt::NoButton, Qt::NoModifier,
+        Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(&view, &wheel);
+    CHECK(wheel.isAccepted() && client.advanceSimulation(50));
+    CHECK(core->scene(scene) == flint::Error::ok);
+    CHECK(std::any_of(scene.ops, scene.ops + scene.count, [](const auto &op) {
+        return op.kind == FlintRender::Rounded && op.x == 16 && op.y == 66;
+    }));
+    CHECK(preview.sendTouch("down", 90, 35));
+    CHECK(core->launch("system.clock", "main") == flint::Error::ok);
+    CHECK(!preview.sendTouch("up", 90, 35));
+    CHECK(client.advanceSimulation(700) && active() == "system.clock");
+
+    // A button-only app receives one press, never a synthetic second click.
+    const auto staging = QString::fromStdString(core->packages().staging());
+    CHECK(QFile::copy(QStringLiteral(FLINT_COUNTER_PACKAGE), staging));
+    std::string id;
+    CHECK(core->packages().commit(staging.toStdString(), id) == flint::Error::ok);
+    CHECK(core->launch(id, "main") == flint::Error::ok);
+    preview.refresh();
+    tap(140, 120);
+    CHECK(client.advanceSimulation(50) && contains(client, "Count: 1"));
+    QTest::keyClick(&view, Qt::Key_Space);
+    CHECK(client.advanceSimulation(50) && contains(client, "Count: 2"));
+    QTest::touchEvent(&view, touch).press(0, point(140, 120), &view);
+    QTest::touchEvent(&view, touch).release(0, point(140, 120), &view);
+    CHECK(client.advanceSimulation(50) && contains(client, "Count: 3"));
+    down(140, 230);
+    move(140, 90);
+    up(140, 90);
+    CHECK(client.advanceSimulation(50) && active() == "system.clock");
+    preview.setActive(false);
+    CHECK(!preview.sendTouch("down", 140, 120));
+    return 0;
+}
+
+static QQuickItem *visibleItem(QQuickItem *item, const QString &name) {
+    if (item->objectName() == name && item->isVisible())
+        return item;
+    for (auto *child : item->childItems())
+        if (auto *found = visibleItem(child, name))
+            return found;
+    return nullptr;
+}
+static int clockRoles() {
+    PlatformClient client;
+    client.setAutoSyncTime(false);
+    IgniteHub hub(&client);
+    client.startSimulator();
+    CHECK(waitFor([&] { return client.packageBudgetKnown() && !hub.packages().isEmpty(); }));
+    // Match the complete Spark factory, including metadata for non-launchable screens.
+    QSet<QString> expectedPackages = {"system.alarms", "system.boot", "system.calendar",
+        "system.clock", "system.launcher", "system.locale", "system.locale-ru", "system.operations",
+        "system.services", "system.settings", "system.status", "system.theme", "system.timer",
+        "system.watchfaces"};
+    QSet<QString> internal = {"system.boot/main", "system.operations/main", "system.status/main",
+        "system.status/pairing", "system.status/quick", "system.status/alarm",
+        "system.calendar/day", "system.calendar/edit", "system.calendar/keys"};
+    const auto before = client.diagnostics().value("requests");
+    for (const auto &entry : hub.packages()) {
+        const auto package = entry.toMap();
+        const auto packageId = package.value("id").toString();
+        CHECK(package.value("factory").toBool() && expectedPackages.remove(packageId));
+        const auto rows = package.value("components").toList();
+        CHECK(!rows.isEmpty());
+        for (const auto &item : rows) {
+            const auto row = item.toMap();
+            const auto component = row.value("id").toString();
+            const bool hidden = internal.remove(packageId + "/" + component);
+            CHECK(row.value("canOpen").toBool() == !hidden);
+            if (hidden)
+                hub.openComponent(packageId, component);
+        }
+    }
+    CHECK(expectedPackages.isEmpty() && internal.isEmpty());
+    CHECK(!hub.busy() && client.diagnostics().value("requests") == before);
+    const auto id = QStringLiteral("test.clock-roles");
+    hub.install(QUrl::fromLocalFile(QStringLiteral(FLINT_CLOCK_PACKAGE)));
+    QVariantList components;
+    CHECK(waitFor([&] {
+        for (const auto &entry : hub.packages()) {
+            const auto package = entry.toMap();
+            if (package.value("id") == id)
+                components = package.value("components").toList();
+        }
+        return !hub.busy() && components.size() == 3;
+    }));
+    for (const auto &entry : components) {
+        const auto row = entry.toMap();
+        CHECK(row.value("canOpen").toBool());
+        CHECK(row.value("canSetClock").toBool() == (row.value("id") == "clock"));
+    }
+    Studio studio;
+    Localization localization;
+    QQuickView gallery;
+    auto *context = gallery.engine()->rootContext();
+    context->setContextProperty("client", &client);
+    context->setContextProperty("hub", &hub);
+    context->setContextProperty("studio", &studio);
+    context->setContextProperty("localization", &localization);
+    gallery.setResizeMode(QQuickView::SizeRootObjectToView);
+    gallery.resize(1024, 768);
+    gallery.setSource(QUrl("qrc:/qt/qml/Flint/Flare/FaceGalleryPage.qml"));
+    CHECK(gallery.status() == QQuickView::Ready);
+    gallery.show();
+    CHECK(QTest::qWaitForWindowExposed(&gallery));
+    const auto button = [&](const QString &name) {
+        return visibleItem(gallery.rootObject(), "setClock-" + id + "/" + name);
+    };
+    // The gallery loads the whole package card asynchronously.
+    CHECK(waitFor([&] { return button("clock") && button("clock")->isEnabled(); }));
+    CHECK(!button("app") && !button("preview"));
+    const auto open = [&](const QString &target) {
+        return visibleItem(gallery.rootObject(), "openComponent-" + target);
+    };
+    CHECK(waitFor([&] {
+        return open("system.calendar/main") && open("system.launcher/main") &&
+            open("system.alarms/main") && open("system.timer/main") &&
+            visibleItem(gallery.rootObject(), "packageCard-system.status");
+    }));
+    CHECK(!open("system.calendar/day") && !open("system.calendar/edit") &&
+        !open("system.calendar/keys") && !open("system.status/pairing"));
+    const auto requests = client.diagnostics().value("requests");
+    for (const auto &name : {"app", "preview", "missing"})
+        hub.setRole(1, id, name);
+    CHECK(!hub.busy() && client.diagnostics().value("requests") == requests);
+    const auto &runtime = client.simulator()->runtime();
+    hub.openComponent(id, "preview");
+    CHECK(waitFor([&] {
+        return !hub.busy() && runtime.manifest().id == id.toStdString() &&
+            runtime.component().id == "preview";
+    }));
+    CHECK(waitFor([&] { return button("clock") && button("clock")->isEnabled(); }));
+    auto *clock = button("clock");
+    CHECK(clock && QMetaObject::invokeMethod(clock, "clicked"));
+    // A successful role update refreshes the catalog and schedules new cards.
+    CHECK(waitFor([&] {
+        return !hub.busy() && runtime.component().id == "clock" &&
+            gallery.incubationController()->incubatingObjectCount() == 0;
+    }));
+    return 0;
+}
+
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setOrganizationName("Flint Tests");
@@ -95,6 +360,17 @@ int main(int argc, char **argv) {
     QTemporaryDir preferences;
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, preferences.path());
+    CHECK(gestures() == 0);
+    CHECK(clockRoles() == 0);
+    {
+        PlatformClient remote;
+        Preview preview(&remote);
+        PlatformClientTestAccess::markRemote(remote);
+        CHECK(!preview.sendTouch("down", 140, 120));
+        CHECK(!preview.sendTouch("move", 40, 120));
+        CHECK(!preview.sendTouch("up", 40, 120));
+        CHECK(remote.diagnostics().value("requests").toULongLong() == 0);
+    }
     PlatformClient client;
     Preview preview(&client);
     client.startSimulator();
@@ -147,6 +423,7 @@ int main(int argc, char **argv) {
     CHECK(waitFor([&] { return contains(client, "Count: 3"); }));
     CHECK(client.simulator()->lastLogicError() == flint::Error::ok);
     client.disconnectDevice();
+    CHECK(!preview.sendTouch("down", 100, 100));
     CHECK(!preview.sendInput("press", 1));
     CHECK(client.simulatorInput({flint::InputKind::press, 1, 1}) == flint::Error::not_supported);
     const auto reportApp = [](PlatformClient &remote, std::string_view app,

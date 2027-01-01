@@ -19,6 +19,15 @@ constexpr auto adapterInterface = "org.bluez.Adapter1";
 constexpr auto deviceInterface = "org.bluez.Device1";
 constexpr auto managerInterface = "org.freedesktop.DBus.ObjectManager";
 constexpr auto propertiesInterface = "org.freedesktop.DBus.Properties";
+constexpr auto deviceKeys = {"Name", "Alias", "UUIDs", "Class", "Appearance", "Address"};
+
+QVariantMap deviceFields(const QVariantMap &properties) {
+    QVariantMap fields;
+    for (const auto key : deviceKeys)
+        if (properties.contains(key))
+            fields.insert(key, properties.value(key));
+    return fields;
+}
 
 QDBusMessage method(
     const QString &owner, const QString &path, const QString &interface, const QString &member) {
@@ -34,6 +43,13 @@ class BluezScan final : public QObject {
     std::shared_ptr<BluezBus> buses;
     QString owner, adapter;
     QMap<QString, QVariantMap> devices;
+    struct Update {
+        enum Kind { Added, Removed, Changed, AdapterRemoved, AdapterStopped } kind;
+        QString path;
+        QVariantMap fields;
+        QStringList invalidated;
+    };
+    QList<Update> pending;
     enum class Phase { Preparing, Starting, Active, Stopping };
     Phase phase = Phase::Preparing;
     QTimer deadline;
@@ -88,6 +104,15 @@ class BluezScan final : public QObject {
     }
 
     void enumerate() {
+        // Subscribe on the same connection before requesting the initial snapshot.
+        auto &bus = buses->connection;
+        if (!bus.connect(
+                owner, "/", managerInterface, "InterfacesAdded", this, SLOT(added(QDBusMessage))) ||
+            !bus.connect(owner, "/", managerInterface, "InterfacesRemoved", this,
+                SLOT(removed(QDBusMessage))) ||
+            !bus.connect(owner, {}, propertiesInterface, "PropertiesChanged", this,
+                SLOT(changed(QDBusMessage))))
+            return fail("Cannot subscribe to BlueZ");
         request(method(owner, "/", managerInterface, "GetManagedObjects"),
             [this](const QDBusMessage &message) {
                 if (!session)
@@ -109,16 +134,15 @@ class BluezScan final : public QObject {
                 }
                 if (adapter.isEmpty())
                     return fail("No adapter");
-                auto &bus = buses->connection;
-                if (!bus.connect(owner, "/", managerInterface, "InterfacesAdded", this,
-                        SLOT(added(QDBusMessage))) ||
-                    !bus.connect(owner, "/", managerInterface, "InterfacesRemoved", this,
-                        SLOT(removed(QDBusMessage))) ||
-                    !bus.connect(owner, {}, propertiesInterface, "PropertiesChanged", this,
-                        SLOT(changed(QDBusMessage))))
-                    return fail("Cannot subscribe to BlueZ");
                 for (auto it = objects.cbegin(); it != objects.cend(); ++it)
                     remember(it.key().path(), it.value().value(deviceInterface));
+                // Apply deltas in arrival order before publishing any device. In particular,
+                // a removal must invalidate the snapshot and any later property-only updates.
+                for (const auto &event : std::exchange(pending, {})) {
+                    apply(event);
+                    if (!session)
+                        return;
+                }
                 auto filter = method(owner, adapter, adapterInterface, "SetDiscoveryFilter");
                 filter << QVariantMap{{"Transport", "le"}};
                 request(filter, [this](const QDBusMessage &reply) {
@@ -185,22 +209,61 @@ class BluezScan final : public QObject {
     void remember(const QString &path, const QVariantMap &properties) {
         if (properties.value("Adapter").value<QDBusObjectPath>().path() != adapter)
             return;
-        // Do not retain arbitrary advertising payloads for the lifetime of a scan.
-        QVariantMap fields;
-        for (const auto key : {"Name", "Alias", "UUIDs", "Class", "Appearance", "Address"})
-            if (properties.contains(key))
-                fields.insert(key, properties.value(key));
-        devices.insert(path, fields);
+        devices.insert(path, deviceFields(properties));
         if (phase == Phase::Active)
             publish(properties);
+    }
+
+    void apply(const Update &event) {
+        if (event.kind == Update::AdapterRemoved || event.kind == Update::AdapterStopped) {
+            if (event.path == adapter)
+                fail(event.kind == Update::AdapterRemoved ? "Adapter removed"
+                                                          : "Adapter stopped discovery");
+            return;
+        }
+        if (event.kind == Update::Added)
+            return remember(event.path, event.fields);
+        if (event.kind == Update::Removed) {
+            devices.remove(event.path);
+            return;
+        }
+        auto it = devices.find(event.path);
+        if (it == devices.end())
+            return;
+        bool modified = false;
+        for (const auto &key : event.invalidated)
+            modified |= it->remove(key) != 0;
+        for (auto field = event.fields.cbegin(); field != event.fields.cend(); ++field) {
+            if (it->value(field.key()) != field.value()) {
+                it->insert(field.key(), field.value());
+                modified = true;
+            }
+        }
+        if (modified && phase == Phase::Active)
+            publish(*it);
+    }
+
+    void update(Update event) {
+        if (!session)
+            return;
+        if (adapter.isEmpty())
+            pending.append(std::move(event));
+        else
+            apply(event);
     }
 
 private slots:
     void added(const QDBusMessage &message) {
         const auto args = message.arguments();
-        if (session && args.size() == 2)
-            remember(args[0].value<QDBusObjectPath>().path(),
-                qdbus_cast<Interfaces>(args[1]).value(deviceInterface));
+        if (!session || args.size() != 2)
+            return;
+        const auto properties = qdbus_cast<Interfaces>(args[1]).value(deviceInterface);
+        if (properties.isEmpty())
+            return;
+        // Discard advertising payloads even while the snapshot is outstanding.
+        auto fields = deviceFields(properties);
+        fields.insert("Adapter", properties.value("Adapter"));
+        update({Update::Added, args[0].value<QDBusObjectPath>().path(), std::move(fields), {}});
     }
 
     void removed(const QDBusMessage &message) {
@@ -208,35 +271,29 @@ private slots:
         if (!session || args.size() != 2)
             return;
         const auto path = args[0].value<QDBusObjectPath>().path();
-        if (path == adapter && args[1].toStringList().contains(adapterInterface))
-            return fail("Adapter removed");
-        if (args[1].toStringList().contains(deviceInterface))
-            devices.remove(path);
+        const auto interfaces = args[1].toStringList();
+        if (interfaces.contains(adapterInterface))
+            update({Update::AdapterRemoved, path, {}, {}});
+        if (interfaces.contains(deviceInterface))
+            update({Update::Removed, path, {}, {}});
     }
 
     void changed(const QDBusMessage &message) {
         const auto args = message.arguments();
         if (!session || args.size() != 3)
             return;
+        const auto interface = args[0].toString();
         const auto changes = qdbus_cast<QVariantMap>(args[1]);
-        if (message.path() == adapter && args[0].toString() == adapterInterface &&
+        if (interface == adapterInterface &&
             (!changes.value("Powered", true).toBool() ||
                 (phase == Phase::Active && !changes.value("Discovering", true).toBool())))
-            return fail("Adapter stopped discovery");
-        auto it = devices.find(message.path());
-        if (it == devices.end() || args[0].toString() != deviceInterface)
+            return update({Update::AdapterStopped, message.path(), {}, {}});
+        if (interface != deviceInterface)
             return;
-        bool modified = false;
-        for (const auto key : {"Name", "Alias", "UUIDs", "Class", "Appearance", "Address"}) {
-            if (args[2].toStringList().contains(key))
-                modified |= it->remove(key) != 0;
-            if (changes.contains(key) && it->value(key) != changes.value(key)) {
-                it->insert(key, changes.value(key));
-                modified = true;
-            }
-        }
-        if (modified && phase == Phase::Active)
-            publish(*it);
+        auto fields = deviceFields(changes);
+        const auto invalidated = args[2].toStringList();
+        if (!fields.isEmpty() || !invalidated.isEmpty())
+            update({Update::Changed, message.path(), std::move(fields), invalidated});
     }
 
 public:
@@ -267,6 +324,7 @@ public:
 
     void retire() {
         session = nullptr;
+        pending.clear();
         deadline.stop();
         // A pending Start must outlive its UI owner to balance a late successful reply.
         setParent(QCoreApplication::instance());

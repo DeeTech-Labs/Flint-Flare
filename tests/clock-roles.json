@@ -1,0 +1,34 @@
+{
+    "id": "test.clock-roles",
+    "name": "Clock roles",
+    "publisher": "flint",
+    "version": 1,
+    "components": [
+        {
+            "id": "app",
+            "type": "app",
+            "role": "clock",
+            "budget": {"internal": 16384, "external": 0, "instructions": 32},
+            "capabilities": 1,
+            "permissions": ["ui.render"],
+            "ui": [{"kind": "rect", "w": 280, "h": 240, "color": "#101010"}]
+        },
+        {
+            "id": "preview",
+            "type": "watchface",
+            "budget": {"internal": 16384, "external": 0, "instructions": 32},
+            "capabilities": 1,
+            "permissions": ["ui.render"],
+            "ui": [{"kind": "rect", "w": 280, "h": 240, "color": "#202020"}]
+        },
+        {
+            "id": "clock",
+            "type": "watchface",
+            "role": "clock",
+            "budget": {"internal": 16384, "external": 0, "instructions": 32},
+            "capabilities": 1,
+            "permissions": ["ui.render"],
+            "ui": [{"kind": "rect", "w": 280, "h": 240, "color": "#303030"}]
+        }
+    ]
+}

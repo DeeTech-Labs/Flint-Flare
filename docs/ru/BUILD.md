@@ -4,6 +4,8 @@
 
 ## Инструменты
 
+При включённом `BUILD_TESTING` нужен Qt Test. Тест `timezone_sessions` проверяет смену пояса и сезонные переходы в симуляторе. При запуске `--smoke --capture` файлы с суффиксами `.zone.png` и `.zone-narrow.png` показывают ручной и автоматический режимы.
+
 Git, CMake3.21+, C/C++20, Qt6.5+ с Quick/Quick Controls/Quick Dialogs, SerialPort,
 Bluetooth, Widgets, ShaderTools; на Linux также QtDBus. Установите соответствующие
 development modules в своём Qt kit. Не смешивайте Qt MinGW с MSVC или разные architectures.
@@ -39,6 +41,16 @@ Flare и прошивку вместе, чтобы обе сборки испо�
 Generated registries/factory/examples находятся в build/.../platform/generated, source
 snapshots не используются вместо генерации. Старые root manifest fields не поддерживаются.
 
+### Сравнение заводских пакетов Spark
+
+При настройке CMake эта ревизия SDK создаёт 14 пакетов, включая `calendar.ignit` («События»). Flare встраивает их в `:/factory`. Для сравнения с независимой сборкой OS закрепите одну ревизию SDK в обоих проектах. Выполните из корня Flare следующую команду, заменив `../flint_os/build/events` на каталог сборки прошивки.
+
+```sh
+python platform/tools/compare_factory.py ../flint_os/build/events/generated/sdk/factory build/docs-flare/platform/generated/factory
+```
+
+Ожидаемый результат — `matched=14 errors=0`. Скрипт проверяет целостность, имена и побайтовое совпадение пакетов. Тест `preview_application_api` проверяет, какие заводские экраны можно открыть из Ignite Hub.
+
 ## Проверка Bluetooth и интерфейса Flare в Linux
 
 При `BUILD_TESTING=ON` нужны `dbus-daemon`, Qt Test и доступ к `/dev/ptmx` для псевдотерминала. Для отдельной проверки без часов
@@ -71,12 +83,38 @@ ctest --test-dir build/docs-flare -R '^bluez_(discovery|pairing|gatt|ui|ui_anima
 Запросы `hello` и `info` проходят через Core закреплённого SDK. Эффекты GPU,
 радиоканал, реальный USB и совместимость с часами требуют отдельной проверки.
 
+### Проверка GPU в Linux
+
+Для этой проверки нужен локальный экран X11 или XWayland, аппаратное ускорение
+Mesa GLX и плагин Qt offscreen с поддержкой GLX. По умолчанию тест отключён.
+
+```sh
+cmake -S . -B build/docs-flare -DBUILD_TESTING=ON -DFLINT_BLUEZ_GPU_TEST=ON
+cmake --build build/docs-flare --target bluez_ui_tests --parallel 1
+ctest --test-dir build/docs-flare -R '^bluez_ui_gpu$' --parallel 1 -V
+```
+
+Qt Quick использует OpenGL без вывода окна на рабочий стол. Тест проверяет
+активный контекст отрисовки через `GLX_MESA_query_renderer`. Если ускорение
+не подтверждено, в том числе при выборе llvmpipe, тест завершается ошибкой.
+Во время задержки поиска тест проверяет ход анимации шейдера на главной
+странице, затем открывает страницы часов и Hub и проверяет загрузку содержимого.
+Bluetooth по-прежнему использует изолированную шину D-Bus.
+
+Для интервалов таймера UI от 80 мс в журнал попадают последнее действие,
+длительность интервала, процессорное время потока UI и число принудительных
+переключений контекста. Последнее действие помогает найти участок для анализа.
+Интервал включает задержки планировщика, отрисовку и работу теста. По нему
+нельзя определить длительность вызова Bluetooth или задержку физического экрана.
+
 ## Offline и UI-проверки
 
 При включённых тестах нужен Qt Quick Test. Тест `usb_port_picker` проверяет
 обновление списка, сохранение выбора, исчезновение и замену USB-порта без
 обращения к устройствам. Соберите цель `usb_port_tests` и запустите
 `ctest -R '^usb_port_picker$'` из каталога сборки.
+
+Проверки переходят к следующему шагу по сигналам симулятора и после отрисовки кадра. `desktop_offline` проверяет семь страниц на ширине 1320 и 540 пикселей, а после переподключения сверяет смещение и подтверждение UTC. Общий срок сценария составляет 15 секунд, для `background_service_ui` — 20 секунд, включая сохранение снимков. При тайм-ауте смотрите номер этапа `phase`. Во время обхода экранов `page` от 1 до 7 относится к широкому окну, от 8 до 14 — к узкому. Поле `zoneStep` показывает шаг проверки часового пояса.
 
 CTest desktop_offline запускает настоящее QML приложение с временным Simulator, без
 подключения USB/BLE и без перечисления портов. Для отдельных проверок на Linux
@@ -106,7 +144,7 @@ Simulator исполняет тот же Core по nextWake, хранит privat
 не выдумывает физическую батарею и помечает sensor samples simulation. Закрытие/новый
 simulator session не является проверкой durable reboot физической Flash.
 Remote Preview показывает scene устройства, без второй копии его Lua. Локальный Preview
-передаёт мышь/клавиши/колесо через focus/input generation; remote input не добавлен.
+передаёт координаты мыши и касаний, клавиши и колесо в текущем поколении Runtime. Предпросмотр часов доступен только для чтения.
 [API/examples](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/ru/APP-QUICKSTART.md).
 
 Build/test/temp artifacts только в owning build/ и temp/. Для отдельно собираемого SDK

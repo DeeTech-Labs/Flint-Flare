@@ -6,7 +6,6 @@
             "Connect watch": "Connect watch",
             "No connection errors": "No connection errors",
             "Confirm pairing": "Confirm pairing",
-            "Compare this code with the watch serial monitor. Confirm on both devices only when the codes match.": "Compare this code with the watch serial monitor. Confirm on both devices only when the codes match.",
             "Codes match": "Codes match",
             "Reject": "Reject",
             "Back": "Back",
@@ -126,8 +125,7 @@
             "Enter": "Enter",
             "Next": "Next",
             "Back": "Back",
-            "Settings": "Settings",
-            "USB input replaces physical buttons on this board.": "USB input replaces physical buttons on this board."
+            "Settings": "Settings"
         },
         "DesktopSettingsPage": {
             "System theme": "System theme",
@@ -148,7 +146,6 @@
             "Connection error": "Connection error"
         },
         "CompanionPage": {
-            "Buttons are emulated through the serial monitor on this board.": "Buttons are emulated through the serial monitor on this board.",
             "Enable actions for this connection": "Enable actions for this connection",
             "Primary button": "Primary button",
             "Secondary button": "Secondary button",
@@ -160,7 +157,6 @@
             "Focus · 25 minutes": "Focus · 25 minutes",
             "Next slide (X11)": "Next slide (X11)",
             "Previous slide (X11)": "Previous slide (X11)",
-            "Emulate button via USB / simulator": "Emulate button via USB / simulator",
             "Notes": "Notes",
             "Focus": "Focus",
             "System": "System",
@@ -180,10 +176,8 @@
             "Media actions are currently available on Linux": "Media actions are currently available on Linux"
         },
         "ConnectionCard": {
-            "Pairing window open for up to 60 seconds. Compare the codes in Flare and the serial monitor.": "Pairing window open for up to 60 seconds. Compare the codes in Flare and the serial monitor.",
             "Pairing window closed": "Pairing window closed",
             "Trusted Bluetooth devices": "Trusted Bluetooth devices",
-            "This board uses serial confirmation instead of a physical button. Disconnect USB in Flare before connecting through BLE, then use the serial monitor to confirm the matching code.": "This board uses serial confirmation instead of a physical button. Disconnect USB in Flare before connecting through BLE, then use the serial monitor to confirm the matching code.",
             "Open pairing window": "Open pairing window",
             "Close pairing window": "Close pairing window",
             "Refresh trusted devices": "Refresh trusted devices",
@@ -195,7 +189,6 @@
             "Next": "Next",
             "Back": "Back",
             "Connection needs attention": "Connection needs attention",
-            "Check Bluetooth, distance and pairing access. On this board, confirm pairing through the serial monitor.": "Check Bluetooth, distance and pairing access. On this board, confirm pairing through the serial monitor.",
             "Check the USB cable and close other serial monitors. Refresh the port list and reconnect.": "Check the USB cable and close other serial monitors. Refresh the port list and reconnect."
         },
         "FaceStudioEditor": {
@@ -267,8 +260,7 @@
             "Enter": "Enter",
             "Next": "Next",
             "Back": "Back",
-            "Settings": "Settings",
-            "USB input replaces physical buttons on this board.": "USB input replaces physical buttons on this board."
+            "Settings": "Settings"
         }
     }
 }

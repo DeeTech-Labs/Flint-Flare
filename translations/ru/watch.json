@@ -18,17 +18,28 @@
             "Hide watch settings": "Скрыть настройки часов",
             "Watch settings": "Настройки часов",
             "Bluetooth availability": "Доступность Bluetooth",
-            "After disabling Bluetooth, reconnect via USB to enable it. Companion consent is separate.": "После отключения Bluetooth подключите USB, чтобы включить его. Согласие Companion задаётся отдельно."
+            "Turn Bluetooth back on in Settings on Spark or reconnect via USB to enable it in Flare. Companion consent is separate.": "Включите Bluetooth в настройках на Spark или подключите часы по USB, чтобы включить его во Flare. Согласие Companion задаётся отдельно."
         },
         "WatchControls": {
             "Restore factory components?": "Вернуть заводские компоненты?",
             "This will restore the watch’s factory components. Continue?": "Будут восстановлены заводские компоненты часов. Продолжить?",
-            "Time and display": "Время и экран",
-            "Set the UTC offset in minutes. Clock, theme and language are provided by Ignite packages.": "Укажите смещение UTC в минутах. Часы, тему и язык предоставляют пакеты Ignite.",
-            "UTC offset, minutes": "Смещение UTC, минуты",
             "Apply to watch": "Применить к часам",
             "Sync time": "Синхронизировать",
-            "Restore factory components": "Вернуть заводские компоненты"
+            "Restore factory components": "Вернуть заводские компоненты",
+            "Time and time zone": "Время и часовой пояс",
+            "This computer": "Этот компьютер",
+            "Watch": "Часы",
+            "Unavailable": "Нет данных",
+            "Follow this computer’s time zone": "Использовать часовой пояс этого компьютера",
+            "Flare updates the offset on every connected watch, including daylight saving changes. Offline, the watch keeps its last offset until reconnection.": "Flare обновляет смещение на всех подключённых часах, в том числе при переходе на летнее и зимнее время. Без связи часы сохраняют последнее смещение до следующего подключения.",
+            "Set a fixed UTC offset from −12:00 to +14:00. Include the sign, for example +05:45. The watch won’t adjust for daylight saving time.": "Задайте смещение от −12:00 до +14:00 со знаком, например +05:45. В ручном режиме часы не переходят на летнее и зимнее время.",
+            "Manual UTC offset": "Смещение UTC вручную",
+            "Enter an offset between −12:00 and +14:00.": "Введите смещение от −12:00 до +14:00.",
+            "Checking the watch offset…": "Проверка смещения на часах…",
+            "Retry": "Повторить",
+            "Syncing UTC…": "Синхронизация UTC…",
+            "UTC synchronized": "Время UTC синхронизировано",
+            "Sync UTC separately from the time zone.": "Время UTC синхронизируется отдельно от часового пояса."
         },
         "DeviceInfoCard": {
             "Unavailable": "Нет данных",
@@ -38,6 +49,10 @@
             "Device profile": "Профиль устройства",
             "External RAM budget": "Бюджет внешней RAM",
             "Build: %1": "Сборка: %1"
+        },
+        "WatchTimeZone": {
+            "Could not confirm the watch offset. %1": "Не удалось подтвердить смещение на часах. %1",
+            "This computer’s offset cannot be represented on the watch.": "Часы не поддерживают текущее смещение компьютера."
         }
     }
 }

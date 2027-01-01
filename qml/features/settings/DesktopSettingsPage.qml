@@ -86,7 +86,7 @@ AppPage {
             }
             AppSwitch {
                 Layout.fillWidth: true
-                text: qsTr("Synchronize time automatically on connection")
+                text: qsTr("Synchronize UTC automatically on connection")
                 checked: page.session.autoSyncTime
                 onToggled: page.session.autoSyncTime = checked
             }

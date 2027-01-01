@@ -1,3 +1,4 @@
+#include "SmokeSteps.h"
 #include "localization/Localization.h"
 #include "platform_app/BackgroundServices.h"
 #include "platform_app/CompanionService.h"
@@ -6,6 +7,7 @@
 #include "platform_app/Preview.h"
 #include "platform_app/Sensors.h"
 #include "platform_app/Studio.h"
+#include "platform_app/WatchTimeZone.h"
 #include "services/BackgroundAgent.h"
 #include <QApplication>
 #include <QCommandLineParser>
@@ -57,6 +59,7 @@ int main(int argc, char **argv) {
     Localization localization;
     BackgroundAgent backgroundAgent;
     PlatformClient client;
+    WatchTimeZone watchTimeZone(&client);
     IgniteHub hub(&client);
     Preview preview(&client);
     CompanionService companion(&client);
@@ -66,6 +69,9 @@ int main(int argc, char **argv) {
     QQmlApplicationEngine engine;
     engine.addImageProvider("ignite", new PreviewProvider(&preview));
     engine.rootContext()->setContextProperty("client", &client);
+    engine.rootContext()->setContextProperty("watchTimeZone", &watchTimeZone);
+    QObject::connect(
+        &localization, &Localization::languageChanged, &watchTimeZone, &WatchTimeZone::changed);
     engine.rootContext()->setContextProperty("localization", &localization);
     engine.rootContext()->setContextProperty("backgroundAgent", &backgroundAgent);
     QObject::connect(
@@ -100,18 +106,21 @@ int main(int argc, char **argv) {
             return 1;
         window->setWidth(1320);
         window->setHeight(1000);
+        SmokeSteps steps(window, args.value("capture"));
+        steps.observe(&client, &PlatformClient::changed);
+        steps.observe(&hub, &IgniteHub::changed);
+        steps.observe(&backgroundServices, &BackgroundServices::changed);
+        steps.observe(&sensors, &Sensors::changed);
         window->setProperty("section", 2);
-        QObject::connect(&client, &PlatformClient::failure, &app, [&](const QString &message) {
+        QObject::connect(&client, &PlatformClient::failure, &steps, [&](const QString &message) {
             fprintf(stderr, "Background UI: %s\n", qPrintable(message));
-            app.exit(2);
+            steps.finish(2);
         });
         struct CaptureState {
-            int phase{}, grants{}, settle{};
+            int phase{}, grants{};
         };
         const auto state = std::make_shared<CaptureState>();
-        auto *check = new QTimer(&app);
-        check->setInterval(100);
-        QObject::connect(check, &QTimer::timeout, &app, [&, state, window, theme] {
+        steps.onStep([&, state, window, theme] {
             QVariantMap worker;
             for (const auto &entry : backgroundServices.services()) {
                 const auto row = entry.toMap();
@@ -139,12 +148,16 @@ int main(int argc, char **argv) {
                     return nullptr;
                 };
                 auto *action = findAction(findAction, window->contentItem());
-                if (!action)
+                // The catalog can arrive before the asynchronous package card is ready.
+                // Its Loader does not emit another hub signal when the action appears.
+                if (!action) {
+                    steps.afterFrame();
                     return;
+                }
                 if (!action->isEnabled() || !QMetaObject::invokeMethod(action, "clicked") ||
                     window->property("section").toInt() != 4 || hub.busy()) {
                     fprintf(stderr, "Hub service action did not open Diagnostics\n");
-                    app.exit(6);
+                    steps.finish(6);
                     return;
                 }
                 state->phase = 7;
@@ -170,10 +183,11 @@ int main(int argc, char **argv) {
                     client.request(flint::Method::permission_set, std::move(w.data),
                         [&, state](auto error, auto) {
                             if (error != flint::Error::ok) {
-                                app.exit(3);
+                                steps.finish(3);
                                 return;
                             }
                             ++state->grants;
+                            steps.wake();
                         });
                 }
                 return;
@@ -188,65 +202,72 @@ int main(int argc, char **argv) {
                     worker.value("callbacks").toULongLong() == 0)
                     return;
                 state->phase = 5;
-                state->settle = 0;
+                steps.afterFrame();
                 return;
             case 5:
-                if (++state->settle < 4)
-                    return;
-                if (args.isSet("capture") && !window->grabWindow().save(args.value("capture"))) {
-                    app.exit(4);
+                if (steps.loadingItems()) {
+                    steps.afterFrame();
                     return;
                 }
+                if (!steps.capture())
+                    return;
                 state->phase = 6;
-                state->settle = 0;
                 window->setWidth(540);
                 theme->setProperty("mode", 1);
                 localization.setLanguage("en");
                 sensors.refresh();
+                steps.afterFrame();
                 return;
             case 6:
-                if (++state->settle < 4)
-                    return;
-                if (args.isSet("capture") &&
-                    !window->grabWindow().save(args.value("capture") + ".narrow.png")) {
-                    app.exit(4);
+                if (steps.loadingItems()) {
+                    steps.afterFrame();
                     return;
                 }
+                if (!steps.capture(".narrow.png"))
+                    return;
+                if (!steps.finish(0))
+                    return;
                 printf("Background service panel: actual running Core service, wide RU and narrow "
                        "EN layouts passed\n");
-                app.exit(0);
                 return;
             }
         });
-        check->start();
         QTimer::singleShot(0, &client, &PlatformClient::startSimulator);
-        QTimer::singleShot(20000, &app, [&, state] {
+        return steps.run(20000, 5, [&, state] {
             fprintf(stderr, "Background UI timeout: phase=%d, hub=%s, services=%s\n", state->phase,
                 qPrintable(hub.message()), qPrintable(backgroundServices.message()));
-            app.exit(5);
         });
-        return app.exec();
     }
     if (args.isSet("smoke")) {
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        if (!window)
+            return 1;
+        SmokeSteps steps(window, args.value("capture"));
+        steps.observe(&client, &PlatformClient::changed);
+        steps.observe(&client, &PlatformClient::timeSyncChanged);
+        steps.observe(&hub, &IgniteHub::changed);
+        steps.observe(&preview, &Preview::changed);
+        steps.observe(&watchTimeZone, &WatchTimeZone::changed);
         // Keep layout captures deterministic and exercise the reduced-motion path.
         auto *theme = engine.singletonInstance<QObject *>(qmlTypeId("Flint.Flare", 1, 0, "Theme"));
         theme->setProperty("animations", false);
         theme->setProperty("mode", 2);
         localization.setLanguage("ru");
-        QObject::connect(&client, &PlatformClient::failure, &app, [&](const QString &message) {
+        QObject::connect(&client, &PlatformClient::failure, &steps, [&](const QString &message) {
             fprintf(stderr, "%s\n", qPrintable(message));
-            app.exit(2);
+            steps.finish(2);
         });
         struct OfflineState {
             QTemporaryDir files;
             int phase = 0;
             int page = 0;
+            int zoneStep = 0;
+            bool checkingHub = false;
+            double motionPhase = 0;
         };
         const auto state = std::make_shared<OfflineState>();
         const auto factoryCount = QDir(":/factory").entryList({"*.ignit"}, QDir::Files).size();
-        auto *check = new QTimer(&app);
-        check->setInterval(100);
-        QObject::connect(check, &QTimer::timeout, &app, [&, state, check, theme, factoryCount] {
+        steps.onStep([&, state, theme, factoryCount] {
             if (!client.connected() && state->phase != 10)
                 return;
             const QString sampleId = "example.pc-monitor";
@@ -270,17 +291,16 @@ int main(int argc, char **argv) {
                     client.info().value("epoch").toULongLong() < 1700000000ULL ||
                     !client.timeSynced())
                     return;
-                auto *window = engine.rootObjects().value(0);
                 auto *sync = window ? window->findChild<QObject *>("syncTimeButton") : nullptr;
                 if (!sync || !QMetaObject::invokeMethod(sync, "clicked") ||
                     !client.timeSyncBusy() || sync->property("enabled").toBool()) {
                     fprintf(stderr, "Overview synchronization did not expose its pending state\n");
-                    app.exit(16);
+                    steps.finish(16);
                     return;
                 }
                 const auto path = state->files.path() + "/sample.ignit";
                 if (!QFile::copy(":/samples/sample.ignit", path)) {
-                    app.exit(5);
+                    steps.finish(5);
                     return;
                 }
                 state->phase = 1;
@@ -293,7 +313,7 @@ int main(int argc, char **argv) {
                 if (!hub.busy() || !operation || !operation->property("visible").toBool() ||
                     installMessage.isEmpty() || hub.message() != installMessage) {
                     fprintf(stderr, "Permissions route hid the active installation\n");
-                    app.exit(17);
+                    steps.finish(17);
                     return;
                 }
                 window->setProperty("section", 0);
@@ -328,10 +348,11 @@ int main(int argc, char **argv) {
                     client.request(
                         flint::Method::metrics, sample.data, [&, state](auto error, auto) {
                             if (error != flint::Error::ok) {
-                                app.exit(6);
+                                steps.finish(6);
                                 return;
                             }
                             state->phase = 5;
+                            steps.wake();
                         });
                 }
                 return;
@@ -340,7 +361,7 @@ int main(int argc, char **argv) {
                 hub.grant("companion.pc.metrics", "cpu,ram", false);
                 return;
             case 6:
-                if (consentEnabled)
+                if (!consentKnown || consentEnabled)
                     return;
                 state->phase = 7;
                 hub.remove(sampleId);
@@ -349,17 +370,31 @@ int main(int argc, char **argv) {
                 if (installed || hub.packages().size() != factoryCount || hub.busy())
                     return;
                 state->phase = 8;
-                // Let SwipeView finish its transition before checking or capturing a page.
-                check->setInterval(350);
+                state->page = 1;
+                steps.afterFrame();
                 return;
             case 8: {
-                auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
-                auto *pages = window ? window->findChild<QObject *>("pageStack") : nullptr;
-                if (!window || !pages || pages->property("count").toInt() != 7) {
-                    app.exit(7);
+                auto *pages = window->findChild<QQuickItem *>("pageStack");
+                const int expectedPage = state->checkingHub ? 2 : (state->page - 1) % 7;
+                auto *current =
+                    pages ? pages->property("currentItem").value<QQuickItem *>() : nullptr;
+                if (!current || pages->property("count").toInt() != 7 ||
+                    pages->property("currentIndex").toInt() != expectedPage ||
+                    window->width() != (state->page <= 7 ? 1320 : 540) || current->width() <= 0 ||
+                    current->height() <= 0) {
+                    fprintf(stderr, "Unexpected page layout at step %d\n", state->page);
+                    steps.finish(7);
                     return;
                 }
-                if (state->page == 1 || state->page == 8) {
+                if (qAbs(current->mapToItem(pages, QPointF()).x()) > 1) {
+                    steps.afterFrame();
+                    return;
+                }
+                if (expectedPage == 2 && steps.loadingItems()) {
+                    steps.afterFrame();
+                    return;
+                }
+                if (!state->checkingHub && (state->page == 1 || state->page == 8)) {
                     auto *card = window->findChild<QQuickItem *>("overviewPreview");
                     auto *caption = card ? card->findChild<QQuickItem *>("previewStatus") : nullptr;
                     auto *back = window->findChild<QObject *>("backButton");
@@ -370,12 +405,11 @@ int main(int argc, char **argv) {
                         caption->mapToItem(card, QPointF(0, caption->height())).y() >
                             card->height()) {
                         fprintf(stderr, "Overview preview or accessible navigation is invalid\n");
-                        app.exit(12);
+                        steps.finish(12);
                         return;
                     }
-                    if (args.isSet("capture"))
-                        window->grabWindow().save(args.value("capture") +
-                            (state->page == 1 ? ".overview.png" : ".overview-narrow.png"));
+                    if (!steps.capture(state->page == 1 ? ".overview.png" : ".overview-narrow.png"))
+                        return;
                     auto *permissions = window->findChild<QObject *>("permissionsAction");
                     auto *hubAction = window->findChild<QObject *>("hubAction");
                     auto *gallery = window->findChild<QObject *>("igniteHubPage");
@@ -386,19 +420,19 @@ int main(int argc, char **argv) {
                         gallery->property("currentTab").toInt() != 1) {
                         fprintf(
                             stderr, "Overview permissions action did not open its destination\n");
-                        app.exit(13);
+                        steps.finish(13);
                         return;
                     }
                     picker->setProperty("currentIndex", 0);
                     if (!QMetaObject::invokeMethod(picker, "activated", Q_ARG(int, 0)) ||
                         hub.selected() != hub.packages().first().toMap().value("id").toString()) {
                         fprintf(stderr, "Permission application selection failed\n");
-                        app.exit(14);
+                        steps.finish(14);
                         return;
                     }
                     auto *consent = window->findChild<QObject *>("permissionConsent");
                     if (!consent) {
-                        app.exit(18);
+                        steps.finish(18);
                         return;
                     }
                     consent->setProperty("packageId", hub.selected());
@@ -409,32 +443,98 @@ int main(int argc, char **argv) {
                     if (consent->property("visible").toBool() ||
                         client.diagnostics().value("requests") != requests) {
                         fprintf(stderr, "Stale permission consent remained actionable\n");
-                        app.exit(18);
+                        steps.finish(18);
                         return;
                     }
                     QMetaObject::invokeMethod(hubAction, "clicked");
                     if (gallery->property("currentTab").toInt() != 0) {
-                        app.exit(15);
+                        steps.finish(15);
                         return;
                     }
+                    // The Hub action starts loading the package cards. Keep its page
+                    // active until the card loaders finish before moving to My watch.
+                    state->checkingHub = true;
+                    steps.afterFrame();
+                    return;
                 }
+                state->checkingHub = false;
                 if (!window->findChild<QObject *>("watchDetails") ||
                     window->findChild<QObject *>("watchEmptyState")) {
                     fprintf(stderr, "Connected watch information is missing\n");
-                    app.exit(8);
+                    steps.finish(8);
                     return;
                 }
                 if (state->page == 2 || state->page == 9) {
                     auto *watchPage = window->findChild<QObject *>("watchPage");
                     if (!watchPage || !window->findChild<QObject *>("watchControls")) {
                         fprintf(stderr, "Watch settings failed to open\n");
-                        app.exit(11);
+                        steps.finish(11);
                         return;
                     }
+                    if (watchTimeZone.busy())
+                        return;
+                    auto *toggle = watchPage->findChild<QObject *>("followComputerZone");
+                    auto *field = watchPage->findChild<QObject *>("manualWatchOffset");
+                    auto *apply = watchPage->findChild<QObject *>("applyWatchOffset");
+                    auto *scroll = watchPage->property("contentItem").value<QQuickItem *>();
+                    if (!toggle || !field || !apply || !scroll ||
+                        !watchTimeZone.error().isEmpty()) {
+                        fprintf(stderr, "Time zone controls unavailable: %s\n",
+                            qPrintable(watchTimeZone.error()));
+                        steps.finish(21);
+                        return;
+                    }
+                    const bool narrow = state->page == 9;
+                    if (state->zoneStep == 0) {
+                        if (!narrow) {
+                            field->setProperty("text", "+05:45");
+                            if (!apply->property("enabled").toBool() ||
+                                !QMetaObject::invokeMethod(apply, "clicked")) {
+                                steps.finish(21);
+                                return;
+                            }
+                        } else {
+                            toggle->setProperty("checked", true);
+                            QMetaObject::invokeMethod(toggle, "toggled");
+                        }
+                        ++state->zoneStep;
+                        steps.afterFrame();
+                        return;
+                    }
+                    if (state->zoneStep == 1) {
+                        const auto expected = narrow ? watchTimeZone.computerOffset() : "+05:45";
+                        if (watchTimeZone.followComputer() != narrow ||
+                            watchTimeZone.watchOffset() != expected) {
+                            fprintf(stderr, "Incorrect confirmed offset in watch settings\n");
+                            steps.finish(21);
+                            return;
+                        }
+                        if (args.isSet("capture")) {
+                            scroll->setProperty("contentY",
+                                qMax(0.0,
+                                    scroll->property("contentHeight").toDouble() -
+                                        scroll->height()));
+                            ++state->zoneStep;
+                            steps.afterFrame();
+                            return;
+                        }
+                    }
+                    if (args.isSet("capture")) {
+                        if (!steps.capture(narrow ? ".zone-narrow.png" : ".zone.png"))
+                            return;
+                        scroll->setProperty("contentY", 0);
+                    }
+                    state->zoneStep = 0;
                     watchPage->setProperty("settingsExpanded", false);
-                    if (args.isSet("capture"))
-                        window->grabWindow().save(args.value("capture") +
-                            (state->page == 2 ? ".watch.png" : ".watch-narrow.png"));
+                    if (!steps.capture(state->page == 2 ? ".watch.png" : ".watch-narrow.png"))
+                        return;
+                }
+                if (state->page == 14) {
+                    state->phase = 9;
+                    window->setWidth(1320);
+                    window->setProperty("section", 1);
+                    steps.afterFrame();
+                    return;
                 }
                 if (state->page == 7) {
                     theme->setProperty("mode", 1);
@@ -445,49 +545,45 @@ int main(int argc, char **argv) {
                 if (state->page % 7 == 1)
                     window->findChild<QObject *>("watchPage")
                         ->setProperty("settingsExpanded", true);
-                if (++state->page == 14) {
-                    state->phase = 9;
-                    window->setWidth(1320);
-                    window->setProperty("section", 0);
-                }
+                ++state->page;
+                steps.afterFrame();
                 return;
             }
             case 9: {
-                auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
-                window->setProperty("section", 1);
                 auto *consent = window->findChild<QObject *>("permissionConsent");
                 consent->setProperty("packageId", hub.selected());
                 QMetaObject::invokeMethod(consent, "open");
                 client.disconnectDevice();
                 if (consent->property("visible").toBool()) {
-                    app.exit(19);
+                    steps.finish(19);
                     return;
                 }
                 state->phase = 10;
+                steps.afterFrame();
                 return;
             }
             case 10: {
-                auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
                 auto *connectButton = window->findChild<QObject *>("watchConnectButton");
                 if (!window->findChild<QObject *>("watchEmptyState") ||
                     window->findChild<QObject *>("watchDetails") || !connectButton ||
                     !client.info().isEmpty()) {
                     fprintf(stderr, "Disconnected watch still shows device information\n");
-                    app.exit(9);
+                    steps.finish(9);
                     return;
                 }
-                if (args.isSet("capture"))
-                    window->grabWindow().save(args.value("capture") +
-                        (state->page == 14 ? ".watch-empty.png" : ".watch-empty-narrow.png"));
+                if (!steps.capture(
+                        state->page == 14 ? ".watch-empty.png" : ".watch-empty-narrow.png"))
+                    return;
                 if (state->page == 14) {
                     window->setWidth(540);
                     ++state->page;
+                    steps.afterFrame();
                     return;
                 }
                 QMetaObject::invokeMethod(connectButton, "clicked");
                 if (window->property("section").toInt() != 6) {
                     fprintf(stderr, "Watch connection action did not open connection page\n");
-                    app.exit(10);
+                    steps.finish(10);
                     return;
                 }
                 client.startSimulator();
@@ -496,69 +592,79 @@ int main(int argc, char **argv) {
                 window->setWidth(1320);
                 window->setProperty("section", 0);
                 state->phase = 11;
+                steps.afterFrame();
                 return;
             }
-            case 11: {
-                check->stop();
-                auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
-                auto *atmosphere =
-                    window ? window->findChild<QObject *>("heroAtmosphere") : nullptr;
+            case 11:
+            case 12: {
+                if (!client.timeSynced() || watchTimeZone.busy())
+                    return;
+                // Reconnecting on Overview also prepares the adjacent watch page.
+                if (steps.loadingItems() || !window->findChild<QObject *>("watchDetails")) {
+                    steps.afterFrame();
+                    return;
+                }
+                if (!watchTimeZone.followComputer() || watchTimeZone.watchOffset().isEmpty() ||
+                    watchTimeZone.watchOffset() != watchTimeZone.computerOffset()) {
+                    fprintf(stderr, "Incorrect time zone after reconnect\n");
+                    steps.finish(21);
+                    return;
+                }
+                auto *atmosphere = window->findChild<QObject *>("heroAtmosphere");
                 auto *clock =
                     atmosphere ? atmosphere->findChild<QObject *>("atmosphereClock") : nullptr;
                 if (!clock) {
-                    app.exit(20);
+                    steps.finish(20);
                     return;
                 }
-                const auto phase = atmosphere->property("phase").toDouble();
-                theme->setProperty("animations", true);
-                window->requestActivate();
-                QTimer::singleShot(300, &app, [&, window, atmosphere, clock, phase, theme] {
-                    const bool running = atmosphere->property("motionRunning").toBool() &&
-                        atmosphere->property("gpuAvailable").toBool();
-                    const bool advanced = atmosphere->property("phase").toDouble() > phase;
-                    if ((running && !advanced) ||
-                        (!running && clock->property("running").toBool())) {
-                        fprintf(stderr, "Hero background clock did not respect its motion state\n");
-                        app.exit(20);
-                        return;
-                    }
-                    theme->setProperty("animations", false);
-                    if (clock->property("running").toBool()) {
-                        app.exit(20);
-                        return;
-                    }
-                    printf(
-                        "Hero background: GPU=%d, active=%d, advanced=%d; reduced motion paused\n",
-                        atmosphere->property("gpuAvailable").toBool(), window->isActive(),
-                        advanced);
-                    if (args.isSet("capture")) {
-                        if (!window || !window->grabWindow().save(args.value("capture"))) {
-                            app.exit(3);
-                            return;
-                        }
-                    }
-                    printf(
-                        "Offline QML, all seven pages at two widths, watch disconnect/connect "
-                        "action, binary handshake, Hub "
-                        "install/launch/remove, consent/revocation and shared preview: passed\n");
-                    app.exit(0);
-                });
+                if (state->phase == 11) {
+                    state->motionPhase = atmosphere->property("phase").toDouble();
+                    state->phase = 12;
+                    theme->setProperty("animations", true);
+                    window->requestActivate();
+                    steps.afterFrame();
+                    return;
+                }
+                const bool running = atmosphere->property("motionRunning").toBool() &&
+                    atmosphere->property("gpuAvailable").toBool();
+                const bool advanced = atmosphere->property("phase").toDouble() > state->motionPhase;
+                if (running && !advanced && clock->property("running").toBool()) {
+                    steps.afterFrame();
+                    return;
+                }
+                if (running != clock->property("running").toBool()) {
+                    fprintf(stderr, "Hero background clock did not respect its motion state\n");
+                    steps.finish(20);
+                    return;
+                }
+                theme->setProperty("animations", false);
+                if (clock->property("running").toBool()) {
+                    steps.finish(20);
+                    return;
+                }
+                printf("Hero background: GPU=%d, active=%d, advanced=%d; reduced motion paused\n",
+                    atmosphere->property("gpuAvailable").toBool(), window->isActive(), advanced);
+                if (!steps.capture() || !steps.finish(0))
+                    return;
+                printf("Offline QML, all seven pages at two widths, watch disconnect/connect "
+                       "action, binary handshake, Hub "
+                       "install/launch/remove, consent/revocation, time zone modes and shared "
+                       "preview: passed\n");
                 return;
             }
             default:
                 return;
             }
         });
-        check->start();
         QTimer::singleShot(0, &client, &PlatformClient::startSimulator);
-        QTimer::singleShot(15000, &app, [&, state, factoryCount] {
+        return steps.run(15000, 4, [&, state, factoryCount] {
             fprintf(stderr,
-                "Offline smoke test timed out: %s; phase=%d, packages=%lld/%lld, preview=%s, "
+                "Offline smoke test timed out: %s; phase=%d, page=%d, zoneStep=%d, "
+                "packages=%lld/%lld, preview=%s, "
                 "synced=%d\n",
-                qPrintable(client.status()), state->phase,
+                qPrintable(client.status()), state->phase, state->page, state->zoneStep,
                 static_cast<long long>(hub.packages().size()), static_cast<long long>(factoryCount),
                 qPrintable(preview.status()), client.timeSynced());
-            app.exit(4);
         });
     }
     return app.exec();

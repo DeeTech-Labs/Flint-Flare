@@ -3,7 +3,7 @@
 [Index](INDEX.md) · [Canonical Russian](../ru/USER-GUIDE.md) · [Build](BUILD.md)
 
 Use a compatible preflashed FlinT device, data USB and matching development contracts.
-Without hardware choose Simulator on Connection; it does not verify hardware/radio/power.
+To try Flare without a watch, choose **Start simulator** on the connection screen. The simulator cannot verify hardware, radio or power.
 Flare has no firmware updater. Building source in Studio needs Python/Pillow on Flare's
 process PATH; installing an already compiled .ignit does not.
 
@@ -20,7 +20,7 @@ Close a serial monitor occupying the port. First BLE pairing: retain trusted USB
 Open pairing for 60 seconds → Scan Bluetooth → select device → BLE; compare code and confirm
 through the shown trusted USB path. Cancel mismatches/no trusted path. A board may lack a
 physical confirmation button. Select transport explicitly; OS 'paired' is not Core connection.
-Disabled device Bluetooth needs USB to enable again. Re-pairing cannot fix a contract mismatch.
+If Bluetooth is off, turn it on in **Settings → Bluetooth** on Spark or in Flare over USB. Re-pairing cannot fix a contract mismatch.
 
 On Linux, a scan runs for 12 seconds once started. Select the watch and click
 `BLE` as soon as it appears. If the scan fails to start, check that Bluetooth is
@@ -45,19 +45,37 @@ After pairing, wait for the watch details. On Linux, Flare checks the FlinT
 service and subscribes to watch replies. If interrupted, scan again and
 reselect the watch.
 
+## Simulator controls
+
+Choose **Start simulator** on the connection screen and open **Overview → Watch screen**. Tap or drag the preview with a finger or mouse. Swipe left on the watch face to open Apps, or hold it for 600 ms to choose a face. On a scripted watch face, hold the right edge. Swipe down from the top for quick settings. The Apps list shows four rows at a time. Start scrolling above the bottom 8 pixels. Tap a row to open an app. Swipe up from the bottom edge to return to the watch face.
+
+In button-only apps such as Counter, a click simulates a button press and release. Space and Enter also act as the button. Up, Down and the mouse wheel send rotation events. A connected watch preview only displays the screen.
+
+### Events
+
+The Lua-enabled Spark factory menu has six entries. Look for Alarms, Countdown, Events, Services, Settings and Watch faces. Their order can vary. You can try the calendar in the simulator.
+
+1. On the watch screen, open **Apps → Events** with the notebook icon. If you see **Set time first**, click **Sync time** in **Overview**.
+2. Select a date, tap **+ Add event** and set the time. To edit the title, tap it, enter the text and tap **Done**. Tap **Save**.
+3. Reopen the date and check the entry. In Ignite Hub, the Events package (`system.calendar`) offers **Open main**. Open its other screens from within the calendar.
+
+Disconnecting removes simulator entries. [Events](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/SYSTEM-CALENDAR.md) stay local to the simulator and have no alerts. Use **Alarms** for an audible reminder.
+
 ## Packages and permissions
 
 Installation in Hub and Studio waits for device information. Use Refresh in Hub if the
 information is missing. Internal and external memory limits apply independently.
 
-Ignite Hub installed tab → Install Ignite → .ignit. Compile JSON first in Studio or
-[SDK CLI](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/APP-QUICKSTART.md).
-Choose a separate `.ignit` output file. Studio rejects attempts to overwrite the project JSON
-or its input files. After switching projects, successfully build the newly selected project
-before using `Install build`.
-Wait for confirmed completion: transfer100% is not verification/publication. After disconnect,
-reread catalog/version; lost ACK may follow durable installation. Select/launch component;
-clock/theme/locale are role selections. Install/UI launch do not start services automatically.
+Open **Ignite Hub → Installed applications**. For a ready-made package, select **Install Ignite** and choose the `.ignit` file.
+
+To build from source, click **Choose project** in the Ignite Studio panel on this tab, open `project.json` and click **Build Ignite**. Choose a separate `.ignit` file. Studio protects the project JSON and its inputs from overwrites. After a successful build, click **Install build**. If you switch projects, build the new project first. You can also build with the [SDK CLI](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/APP-QUICKSTART.md).
+
+Wait for the installation confirmation after the transfer reaches 100%. If the connection drops,
+refresh the catalog after reconnecting. The watch may have installed the package before the reply was lost.
+
+Open a component from its package card. **Use as clock** appears only for a `watchface` with the `clock` role.
+You can open a face without that role for a single session. Flare checks each component in a mixed package separately.
+Installing a package or opening its UI does not start its background service automatically.
 Remove requires confirmation, factory identities are protected. Uninstall stops package instances
 and removes app kv; do not assume secure erase of shared state/all stored values. Updates stop
 old instances/handles and never auto-grant new permissions. Incompatible retained objects may
@@ -80,27 +98,36 @@ values cannot be recalled. [SDK access rules](https://github.com/DeeTech-Labs/Fl
 Select Manage service on the package card or open Diagnostics → Background services.
 Opening the panel neither starts a service nor grants access. The panel shows each
 component, instance, state and reason reported by Core.
-Explicitly allow app.background.execute; Start never grants it. Grant sensors separately in
-Ignite Hub, then Start. Denials can be permission/model/energy/memory/quota faults.
-Pause cancels demand/timers, Resume continues; Stop frees the instance; Revoke execution
-stops and prevents restart. For boot startup separately grant app.background.autostart and
-enable Start this service automatically. Execution grant, autostart grant and preference are
-all required, off by default.
 
-Closing application UI, Diagnostics, Preview or Flare is not Stop on the physical device.
+1. Click **Allow execution…** and confirm **Background execution** (`app.background.execute`). Grant sensor access separately in Ignite Hub.
+2. Click **Start** and wait for **Running**. If the service fails, check its reason and error code.
+3. **Pause** suspends timers and releases sensor requests. Click **Resume** to continue. **Stop** releases the instance. **Revoke execution** also prevents a restart.
+4. Click **Allow automatic start permission…** (`app.background.autostart`), confirm and enable **Start this service automatically**. Both permissions and the switch are required. All three are off by default.
+
+Closing the app, Diagnostics, Watch screen or Flare leaves the service running on a physical watch.
 Disconnect ends monitoring, not persistent execution. Manual pause is not automatically resumed;
 energy pause follows Core policy. Faulted instances need explicit restart after fixing cause.
 Failed crash-latch persistence can leave old boot preference after reboot. Host tests do not
 guarantee two physical VMs. [Detailed policy](background-services.md).
 
-Simulator disconnect destroys its virtual device/session storage; a new Simulator is a new session. This differs from unplugging physical watches.
+Disconnecting the simulator removes its virtual device and temporary storage. Starting it again creates a new session. This differs from unplugging physical watches.
 
 ## Sensors/settings
 
-Diagnostics → Sensors catalog is metadata only. Explicitly start bounded diagnostic sampling;
-Stop, closing page/window and disconnect end its lease/demand. This session consent is separate
-from app grants; raw IMU ODR does not stream over BLE by default. My watch → Watch settings
-provides time sync, UTC offset minutes, Bluetooth and available outputs. ALS/brightness/mute
+Open **Diagnostics → Sensors**, select a source and click **Start diagnostics**. The sample rate and session duration are limited. **Stop diagnostics**, closing the page or window, or disconnecting ends the request. This session consent is separate from app grants. BLE does not stream raw IMU samples at the sensor rate by default.
+
+### Time and time zone
+
+Open My watch → Watch settings → Time and time zone to compare the computer’s current offset with the last offset confirmed by the watch.
+
+- Manual mode is the default. Enter a signed offset such as `+05:45`, `-03:30` or `+00:00` for UTC and select **Apply to watch**. Valid offsets run from −12:00 through +14:00 in one-minute steps. Flare reads each watch’s own setting on reconnect.
+- Turn on **Follow this computer’s time zone** to update every watch connected to this computer. Flare remembers this choice and checks the computer’s offset on connection and every 30 seconds while connected, including daylight saving transitions. Turning the switch off leaves the last offset in place.
+
+The watch receives only an offset in minutes. When offline it keeps that offset through zone and daylight saving changes until it reconnects. Automatic UTC sync on connection has a separate switch in Flare settings. When following the computer, Flare confirms the watch offset before sending UTC automatically. If confirmation fails or times out, Flare skips automatic sync. Select **Retry**, check that the offsets match, then select **Sync time**. If you select **Sync time** while the offset check is running, Flare waits for the result. Even if the check fails, Flare can send UTC within the original five-second deadline. Verify the offset so alarms use the intended local time. UTC sync preserves a manually chosen offset.
+
+### Other settings
+
+Watch settings also provides Bluetooth and available outputs. ALS/brightness/mute
 require configured hardware; not_supported cannot be fixed with a grant. RTC may report partial
 Core success/RTC failure. Unknown battery is not 0% or charging.
 PC CPU/RAM requires app companion.pc.metrics grant with exact cpu,ram scope, local Flare policy
@@ -109,7 +136,7 @@ and an active consumer. Its backend is currently Linux-only; no fake values on W
 ## Troubleshooting/recovery
 
 No USB: cable → OS port → close monitor → port/USB selection → handshake/version.
-No BLE: USB → Bluetooth enabled → pairing window → scan/select/BLE. Incompatible: align
+No BLE: check Bluetooth on Spark → for first pairing, connect USB and open the pairing window → scan and select BLE. Incompatible: align
 firmware/factory/Flare/package contract; never erase to bypass. not_supported: unimplemented or
 unconfigured; unavailable: configured missing/failed/stale source, inspect reason/age.
 Permission denied: declaration → scope → confirmed grant → package generation. Pending: wait

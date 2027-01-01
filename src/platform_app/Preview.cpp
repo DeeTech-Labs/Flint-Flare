@@ -1,5 +1,6 @@
 #include "Preview.h"
 #include <QFile>
+#include <algorithm>
 Preview::Preview(PlatformClient *client)
     : client_(client), cache_(std::make_unique<QTemporaryDir>()) {
     image_ = QImage(280, 240, QImage::Format_RGB32);
@@ -251,10 +252,13 @@ void Preview::clearResources() {
     resourcePackage_.close();
     resourceFile_.close();
     pressedGeneration_ = 0;
+    contact_.reset();
 }
 void Preview::setInputFocus(bool focused) {
-    if (!focused)
+    if (!focused) {
+        sendTouch("cancel");
         pressedGeneration_ = 0;
+    }
     auto *core = client_->simulator();
     if (!core || !pollingActive_)
         return;
@@ -267,6 +271,70 @@ void Preview::setInputFocus(bool focused) {
         status_ = platformError(error);
         emit changed();
     }
+}
+bool Preview::sendTouch(const QString &phase, qreal x, qreal y) {
+    using flint::InputKind;
+    auto *core = client_->simulator();
+    if (!core || !pollingActive_)
+        return false;
+    const auto &runtime = core->runtime();
+    const auto generation = runtime.generation();
+    if (contact_ && contact_->generation != generation)
+        contact_.reset();
+    const bool down = phase == "down";
+    if (down ? contact_.has_value() : !contact_)
+        return false;
+    if (phase == "hold") {
+        if (contact_->kind != InputKind::press)
+            return false;
+        auto hold = *contact_;
+        hold.kind = InputKind::hold;
+        hold.at = core->platform().monotonic();
+        return client_->simulatorInput(hold) == flint::Error::ok;
+    }
+    if (!down && phase != "move" && phase != "up" && phase != "cancel")
+        return false;
+
+    // Match the visible Spark panel, including its rounded corners. A drag that
+    // leaves the panel must not release over a different target at the edge.
+    const auto dx = std::max({43.0 - x, x - 237.0, 0.0});
+    const auto dy = std::max({43.0 - y, y - 197.0, 0.0});
+    const bool inside = x >= 0 && x < 280 && y >= 0 && y < 240 &&
+        dx * dx + dy * dy <= 43 * 43;
+    if (down && !inside)
+        return false;
+    const bool cancel = phase == "cancel" || !inside;
+    const auto &component = runtime.component();
+    // Button-only apps such as Counter still accept a click. Never send both
+    // kinds of input for one contact. Reserve the bottom band for Home.
+    const bool button = down
+        ? runtime.scripted() && component.type == flint::Component::app &&
+            !(component.capabilities & flint::CapTouchEvents) && y < 212
+        : contact_->kind == InputKind::press;
+    if (button && phase == "move" && !cancel)
+        return true;
+    flint::InputEvent event = down ? flint::InputEvent{} : *contact_;
+    event.generation = generation;
+    event.at = core->platform().monotonic();
+    if (!cancel) {
+        event.x = int16_t(x);
+        event.y = int16_t(y);
+    }
+    if (button) {
+        event.kind = cancel ? InputKind::focus_lost : down ? InputKind::press : InputKind::release;
+        event.value = down ? 1 : 0;
+    } else {
+        event.kind = cancel ? InputKind::touch_cancel : down ? InputKind::touch_down :
+            phase == "move" ? InputKind::touch_move : InputKind::touch_up;
+    }
+    if (down)
+        setInputFocus(true);
+    if (cancel || phase == "up")
+        contact_.reset();
+    const auto error = client_->simulatorInput(event);
+    if (down && error == flint::Error::ok)
+        contact_ = event;
+    return !cancel && error == flint::Error::ok;
 }
 bool Preview::sendInput(const QString &kind, int value) {
     auto *core = client_->simulator();
