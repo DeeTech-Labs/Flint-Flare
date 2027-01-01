@@ -52,6 +52,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+- Offline UI checks now advance on simulator replies and rendered frames. They verify each page at both widths, confirm UTC after reconnect, and reject late success or a failed screenshot write. The existing 15-second and 20-second deadlines are unchanged.
 - When following the computer’s time zone, Flare now confirms the watch offset before sending UTC automatically. This prevents alarms from firing at the old local time when the watch first gets a valid clock. If confirmation fails or times out, Flare skips automatic UTC sync and reports the error.
 - Close a stalled Bluetooth session if a fragment write goes unconfirmed, even when the watch has already replied.
 - Check the active package and component before and after fetching a remote frame. Preview discards frames that cross a screen change.
