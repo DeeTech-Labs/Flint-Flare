@@ -611,6 +611,89 @@ static QQuickItem *visibleItem(QQuickItem *item, const QString &name) {
             return found;
     return nullptr;
 }
+static int metricsPanel() {
+    PlatformClient client;
+    Preview preview(&client);
+    Localization localization;
+    QQuickView view;
+    view.engine()->rootContext()->setContextProperty("preview", &preview);
+    view.engine()->rootContext()->setContextProperty("localization", &localization);
+    view.engine()->addImageProvider("ignite", new PreviewProvider(&preview));
+    view.setInitialProperties({{"session", QVariant::fromValue(&client)}});
+    view.setResizeMode(QQuickView::SizeRootObjectToView);
+    view.resize(340, 700);
+    view.setSource(QUrl("qrc:/qt/qml/Flint/Flare/WatchPreview.qml"));
+    CHECK(view.status() == QQuickView::Ready);
+    view.show();
+    CHECK(QTest::qWaitForWindowExposed(&view));
+    auto *card = view.rootObject();
+    const auto find = [&](const QString &name) { return visibleItem(card, name); };
+    auto *toggle = find("toggleMetrics");
+    CHECK(toggle && !find("previewMetrics"));
+    const auto click = [&] {
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier,
+            toggle->mapToScene(toggle->boundingRect().center()).toPoint());
+    };
+    click();
+    CHECK(waitFor([&] { return find("metricsState"); }));
+    CHECK(!find("metricsScene") && !find("metricsRate"));
+    client.setAutoSyncTime(false);
+    client.startSimulator();
+    CHECK(waitFor([&] { return client.packageBudgetKnown(); }));
+    preview.setActive(false);
+    CHECK(find("metricsState") && !find("metricsScene"));
+    preview.setActive(true);
+    CHECK(find("metricsState") && find("metricsScene") && !find("metricsChange"));
+    preview.refresh();
+    CHECK(find("metricsChange") && find("metricsRate") && !find("metricsState"));
+    const auto last = preview.frameMetrics();
+    const int published = preview.revision();
+    PreviewProvider provider(&preview);
+    QTemporaryDir output;
+    CHECK(output.isValid());
+    CHECK(provider.requestImage({}, nullptr, {}) == preview.image());
+    CHECK(preview.capture(QUrl::fromLocalFile(output.filePath("frame.png"))));
+    CHECK(preview.frameMetrics() == last && preview.revision() == published);
+    for (const auto &language : {QStringLiteral("ru"), QStringLiteral("en")}) {
+        localization.setLanguage(language);
+        view.engine()->retranslate();
+        for (const int width : {340, 880}) {
+            view.resize(width, 700);
+            CHECK(waitFor([&] {
+                auto *panel = find("previewMetrics");
+                return panel && card->width() == width && panel->width() == width - 32;
+            }));
+            CHECK(find("metricsSource") && find("metricsScene") && find("metricsRate"));
+            CHECK(find("metricsSource")->property("text").toString() ==
+                (language == "ru" ? "Предпросмотр на этом ПК" : "Preview on this computer"));
+            CHECK(find("metricsScene")->property("text").toString() ==
+                (language == "ru" ? "Сборка сцены симулятора" : "Simulator scene"));
+            CHECK(find("metricsRate")
+                    ->property("text")
+                    .toString()
+                    .endsWith(language == "ru" ? "кадр/с" : "frames/s"));
+            for (const auto *item : find("previewMetrics")->childItems()) {
+                if (!item->isVisible())
+                    continue;
+                const auto bounds = item->mapRectToScene(item->boundingRect());
+                CHECK(card->boundingRect().contains(bounds));
+                CHECK(item->property("contentWidth").toReal() <= item->width() + 1);
+            }
+        }
+    }
+    preview.setActive(false);
+    const int revision = preview.revision();
+    click();
+    CHECK(!find("previewMetrics"));
+    click();
+    CHECK(find("metricsState"));
+    CHECK(card->setProperty("compact", true));
+    CHECK(!find("toggleMetrics") && !find("previewMetrics"));
+    CHECK(preview.revision() == revision && preview.frameMetrics().isEmpty());
+    client.disconnectDevice();
+    return 0;
+}
+
 static int deviceInfo() {
     PlatformClient client;
     client.setAutoSyncTime(false);
@@ -891,6 +974,7 @@ int main(int argc, char **argv) {
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, preferences.path());
     CHECK(frameMetrics() == 0);
+    CHECK(metricsPanel() == 0);
     CHECK(gestures() == 0);
     CHECK(settingsNavigation() == 0);
     CHECK(worldClock() == 0);

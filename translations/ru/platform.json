@@ -48,6 +48,21 @@
             "Start simulator": "Запустить симулятор"
         },
         "WatchPreview": {
+            "Metrics": "Метрики",
+            "Hide metrics": "Скрыть метрики",
+            "Preview on this computer": "Предпросмотр на этом ПК",
+            "Preview paused": "Предпросмотр приостановлен",
+            "No frame measured": "Нет измеренных кадров",
+            "First frame. Comparison starts with the next frame.": "Первый кадр. Сравнение начнётся со следующего кадра.",
+            "Scene decoding": "Декодирование сцены",
+            "Simulator scene": "Сборка сцены симулятора",
+            "%1 ms": "%1 мс",
+            "Rasterization": "Растеризация",
+            "Draw commands": "Команды рисования",
+            "Changed pixels": "Изменено пикселей",
+            "%1%": "%1%",
+            "Rate between the last two frames": "Частота по двум последним кадрам",
+            "%1 frames/s": "%1 кадр/с",
             "Connect a watch or start the local simulator": "Подключите часы или запустите локальный симулятор",
             "Refresh": "Обновить",
             "Save preview": "Сохранить превью"
