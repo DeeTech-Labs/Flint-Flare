@@ -234,6 +234,7 @@ AppPage {
                 sourceComponent: WatchControls {
                     session: page.session
                     zone: watchTimeZone
+                    pageActive: !page.inSwipeView || page.currentSwipePage
                 }
             }
         }

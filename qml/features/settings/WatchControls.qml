@@ -8,7 +8,16 @@ AppCard {
     id: card
     required property var session
     required property var zone
-    Component.onCompleted: card.zone.refresh()
+    property bool pageActive: true
+    property bool initialized: false
+    Component.onCompleted: {
+        initialized = true
+        if (pageActive) {
+            if (zone.busy) zone.refreshHistory()
+            else zone.refresh()
+        }
+    }
+    onPageActiveChanged: if (initialized && pageActive) zone.refreshHistory()
     Dialog {
         id: recovery
         parent: Overlay.overlay
@@ -142,11 +151,13 @@ AppCard {
                 available: card.session.connected
                 onClicked: card.session.syncTime()
             }
-            Caption {
-                Layout.fillWidth: true
-                text: card.session.timeSyncBusy ? qsTr("Syncing UTC…")
-                    : card.session.timeSyncError || (card.session.timeSynced ? qsTr("UTC synchronized") : qsTr("Sync UTC separately from the time zone."))
-                color: card.session.timeSyncError ? Theme.error : Theme.muted
+            TimeSyncFeedback {
+                objectName: "utcFeedback"
+                session: card.session
+                timeSource: card.zone.timeSource
+                busyText: qsTr("Syncing UTC…")
+                syncedText: qsTr("UTC synchronized")
+                idleText: qsTr("Sync UTC separately from the time zone.")
             }
         }
         Caption {

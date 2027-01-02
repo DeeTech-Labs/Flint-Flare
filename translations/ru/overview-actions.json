@@ -12,7 +12,6 @@
             "Watch settings": "Настройки часов",
             "Syncing…": "Синхронизация…",
             "Synchronizing time…": "Синхронизация времени…",
-            "Time sync failed: %1": "Не удалось синхронизировать время: %1",
             "Time synchronized": "Время синхронизировано"
         },
         "FaceGalleryPage": {

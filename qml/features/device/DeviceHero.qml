@@ -6,6 +6,7 @@ import Flint.Flare
 Rectangle {
     id: hero
     required property var session
+    required property string timeSource
     required property var presentation
     property bool frameVisible: true
     readonly property bool narrow: width < 740
@@ -100,17 +101,15 @@ Rectangle {
                 onClicked: hero.syncRequested()
             }
         }
-        Label {
+        TimeSyncFeedback {
             objectName: "timeSyncFeedback"
-            visible: hero.session.connected && (hero.session.timeSyncBusy || hero.session.timeSynced || hero.session.timeSyncError.length > 0)
-            text: hero.session.timeSyncBusy ? qsTr("Synchronizing time…") : hero.session.timeSyncError.length > 0 ? qsTr("Time sync failed: %1").arg(hero.session.timeSyncError) : hero.session.timeSynced ? qsTr("Time synchronized") : ""
-            textFormat: Text.PlainText
+            visible: hero.session.connected && text.length > 0
+            session: hero.session
+            timeSource: hero.timeSource
+            busyText: qsTr("Synchronizing time…")
+            syncedText: qsTr("Time synchronized")
+            normalColor: Theme.heroText
             font.pixelSize: 13
-            color: hero.session.timeSyncError.length > 0 ? Theme.error : Theme.heroText
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
         }
     }
 }

@@ -1,5 +1,9 @@
 {
     "contexts": {
+        "TimeSyncFeedback": {
+            "Last sync attempt — %1": "Last sync attempt — %1",
+            "Time set manually on the watch": "Time set manually on the watch"
+        },
         "WatchSettingsPage": {
             "Connecting to your watch…": "Connecting to your watch…",
             "No watch connected": "No watch connected",

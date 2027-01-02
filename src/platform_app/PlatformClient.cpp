@@ -435,6 +435,7 @@ void PlatformClient::startSimulatorNow(bool scenario) {
         {4, bit(Channel::temperature), 5000, 5000, 60000, 15000, 10, true, TemperatureKind::die},
         virtualValues_[3]);
     simulationOffset_ = 0;
+    settingsInputPending_ = false;
     flint::Platform p;
     p.sensors = sensorSimulation_.get();
     virtualBrightness_ = 0;
@@ -595,6 +596,7 @@ void PlatformClient::sendNext() {
             flint::Writer w;
             w.n(QDateTime::currentSecsSinceEpoch(), 8);
             next->frame.payload = std::move(w.data);
+            timeSyncState_ = TimeSyncState::AwaitingUtc;
         }
     }
     next->sentAt = monotonic();
@@ -841,6 +843,22 @@ void PlatformClient::setBleEnabled(bool enabled) {
         emit changed();
     });
 }
+QString PlatformClient::timeSyncError() const {
+    switch (timeSyncState_) {
+    case TimeSyncState::TimedOut:
+        return tr("Time synchronization confirmation timed out");
+    case TimeSyncState::OffsetUnconfirmed:
+        return tr("UTC was not sent because the watch offset was not confirmed.");
+    case TimeSyncState::InvalidReply:
+        return tr("Invalid time status response");
+    case TimeSyncState::Rejected:
+        return platformError(timeSyncReason_);
+    case TimeSyncState::RtcUnconfirmed:
+        return tr("Time updated. RTC write unconfirmed (%1)").arg(platformError(timeSyncReason_));
+    default:
+        return {};
+    }
+}
 void PlatformClient::resetTimeSync() {
     offsetStatus_ = OffsetStatus::Ready;
     ++timeSyncOperation_;
@@ -848,12 +866,12 @@ void PlatformClient::resetTimeSync() {
     if (timeSyncState_ == TimeSyncState::Idle)
         return;
     timeSyncState_ = TimeSyncState::Idle;
-    timeSyncError_.clear();
+    timeSyncReason_ = flint::Error::ok;
     emit timeSyncChanged();
 }
 void PlatformClient::expireTimeSync() {
     if (timeSyncBusy())
-        completeTimeSync(false, tr("Time synchronization confirmation timed out"));
+        completeTimeSync(TimeSyncState::TimedOut);
 }
 bool PlatformClient::currentTimeSync(uint64_t operation) {
     if (!connected_ || !timeSyncBusy() || operation != timeSyncOperation_)
@@ -863,17 +881,26 @@ bool PlatformClient::currentTimeSync(uint64_t operation) {
     expireTimeSync();
     return false;
 }
-void PlatformClient::completeTimeSync(bool success, const QString &error) {
+void PlatformClient::completeTimeSync(TimeSyncState result, flint::Error reason) {
     const auto generation = generation_, operation = timeSyncOperation_;
     timeSyncTimeout_.stop();
     std::erase_if(queue_, [operation](const auto &entry) { return entry.timeSync == operation; });
-    timeSyncState_ = success ? TimeSyncState::Succeeded : TimeSyncState::Failed;
-    timeSyncError_ = error;
+    // A delayed or malformed response cannot tell us whether the watch accepted UTC.
+    // A queued request or an explicit rejection leaves the previous source intact.
+    const bool uncertain = timeSyncState_ == TimeSyncState::AwaitingUtc &&
+        (result == TimeSyncState::TimedOut || result == TimeSyncState::InvalidReply);
+    timeSyncState_ = result;
+    timeSyncReason_ = reason;
+    if (uncertain) {
+        emit utcUnconfirmed();
+        if (generation != generation_ || operation != timeSyncOperation_ || !connected_)
+            return;
+    }
     emit timeSyncChanged();
     if (generation != generation_ || operation != timeSyncOperation_ || !connected_)
         return;
-    if (!success)
-        emit failure(error);
+    if (!timeSynced())
+        emit failure(timeSyncError());
     else
         refreshInfo();
 }
@@ -890,7 +917,7 @@ void PlatformClient::beginTimeSync(bool automatic) {
     const auto operation = ++timeSyncOperation_;
     // Remember the initiating action across an asynchronous offset check.
     timeSyncState_ = automatic ? TimeSyncState::PreparingAutomatic : TimeSyncState::PreparingManual;
-    timeSyncError_.clear();
+    timeSyncReason_ = flint::Error::ok;
     timeSyncDeadline_.setRemainingTime(timeSyncTimeout_.interval(), Qt::PreciseTimer);
     timeSyncTimeout_.start();
     emit timeSyncChanged();
@@ -906,21 +933,22 @@ void PlatformClient::dispatchTimeSync() {
         return;
     if (timeSyncState_ == TimeSyncState::PreparingAutomatic &&
         offsetStatus_ == OffsetStatus::Failed) {
-        completeTimeSync(false, tr("UTC was not sent because the watch offset was not confirmed."));
+        completeTimeSync(TimeSyncState::OffsetUnconfirmed);
         return;
     }
-    timeSyncState_ = TimeSyncState::Pending;
+    timeSyncState_ = TimeSyncState::Queued;
     enqueue(
         flint::Method::time_set, {},
         [this, generation, operation](auto error, auto data) {
             if (!currentTimeSync(operation))
                 return;
-            if (error != flint::Error::ok || !data.empty())
-                completeTimeSync(false,
-                    error == flint::Error::ok ? tr("Invalid time status response")
-                                              : platformError(error));
+            if (error != flint::Error::ok)
+                completeTimeSync(TimeSyncState::Rejected, error);
+            else if (!data.empty())
+                completeTimeSync(TimeSyncState::InvalidReply);
             else {
                 // Core now uses companion time. RTC persistence still needs time_status.
+                timeSyncState_ = TimeSyncState::Confirming;
                 emit utcAccepted();
                 pollTimeStatus(generation, operation);
             }
@@ -936,25 +964,23 @@ void PlatformClient::pollTimeStatus(uint64_t generation, uint64_t operation) {
             if (!currentTimeSync(operation))
                 return;
             if (error != flint::Error::ok) {
-                completeTimeSync(false, platformError(error));
+                completeTimeSync(TimeSyncState::Rejected, error);
                 return;
             }
             flint::Reader r{data};
             const auto epoch = r.n(8), state = r.n(1), reason = r.n(2);
             if (!r.done() || epoch < 1700000000 || epoch > 4102444800ULL || state > 3 ||
                 ((state == 0 || state == 2) && reason != 0) || (state == 3 && reason == 0)) {
-                completeTimeSync(false, tr("Invalid time status response"));
+                completeTimeSync(TimeSyncState::InvalidReply);
                 return;
             }
             if (state == 1) {
                 QTimer::singleShot(200, this,
                     [this, generation, operation] { pollTimeStatus(generation, operation); });
             } else if (state == 3) {
-                completeTimeSync(false,
-                    tr("Core time updated, but RTC write failed: %1")
-                        .arg(platformError(flint::Error(reason))));
+                completeTimeSync(TimeSyncState::RtcUnconfirmed, flint::Error(reason));
             } else {
-                completeTimeSync(true);
+                completeTimeSync(TimeSyncState::Succeeded);
             }
         },
         operation);
@@ -981,9 +1007,14 @@ void PlatformClient::tickSimulation() {
         return;
     // A launcher action can remove a package without a request from Ignite Hub.
     const auto catalog = core_->packages().revision();
+    const bool settingsInput = settingsInputPending_;
+    settingsInputPending_ = false;
     const bool dirty = core_->tick();
+
     if (core_->packages().revision() != catalog)
         emit simulationCatalogChanged();
+    if (settingsInput && dirty && core_)
+        emit simulationSettingsInput();
     if (dirty && core_)
         emit simulationSceneChanged();
     drainSimulationEvents();
@@ -1009,8 +1040,13 @@ flint::Error PlatformClient::simulatorInput(flint::InputEvent event) {
     if (!core_ || !connected_)
         return flint::Error::not_supported;
     const auto error = core_->postInput(event);
-    if (error == flint::Error::ok)
+    if (error == flint::Error::ok) {
+        // Read settings after Core handles a release, never on animation frames.
+        if (event.kind == flint::InputKind::touch_up &&
+            core_->runtime().manifest().id == "system.settings")
+            settingsInputPending_ = true;
         scheduleSimulation();
+    }
     return error;
 }
 void PlatformClient::discardCompanionSamples() {

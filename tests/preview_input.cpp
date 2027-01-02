@@ -275,7 +275,7 @@ static int settingsNavigation() {
     auto *core = client.simulator();
     CHECK(waitFor([&] {
         return !hub.busy() && core->runtime().manifest().id == "system.settings" &&
-            core->runtime().manifest().version == 11 && core->runtime().component().id == "main";
+            core->runtime().manifest().version == 12 && core->runtime().component().id == "main";
     }));
     auto generation = core->runtime().generation();
     const auto frame = [&](std::string_view label) {
@@ -302,9 +302,10 @@ static int settingsNavigation() {
     CHECK(client.advanceSimulation(50) && client.advanceSimulation(50) && frame("+03:00"));
     CHECK(tap(180, 31) && frame("+02:45"));
     CHECK(tap(234, 31) && frame("+03:00"));
-    CHECK(tap(140, 78) && frame("12 h"));
-    CHECK(tap(140, 128) && frame("12/31/2026"));
-    CHECK(tap(140, 178) && frame("Week starts Sunday"));
+    CHECK(tap(140, 129) && frame("Set manually") && contains(client, "31.12.2026"));
+    CHECK(tap(140, 73) && frame("12 h"));
+    CHECK(tap(140, 111) && frame("12/31/2026"));
+    CHECK(tap(140, 149) && frame("Week starts Sunday"));
     CHECK(back() && frame("Display"));
     CHECK(tap(140, 30) && frame("Brightness"));
     CHECK(tap(100, 40) && frame("Current 100%") && client.virtualBrightness() == 100);
@@ -362,6 +363,8 @@ static int settingsNavigation() {
     CHECK(frame("Дата и время") && contains(client, "Язык"));
     CHECK(tap(140, 75) && frame("12 ч") && contains(client, "12/31/2026") &&
         contains(client, "Неделя с воскресенья"));
+    CHECK(tap(140, 187) && frame("Черновик"));
+    CHECK(back() && frame("Задать вручную"));
     CHECK(back() && frame("Питание"));
     CHECK(back() && waitFor([&] {
         return core->runtime().manifest().id == "system.clock" &&
@@ -762,7 +765,59 @@ static int gestures() {
     CHECK(client.advanceSimulation(50) && contains(client, "Package removed"));
     CHECK(core->packages().locate(id, found) == flint::Error::source_unavailable);
     CHECK(shown() && button(201) && active() == "system.launcher");
-    CHECK(waitFor([&] { return !listed(); }));
+    CHECK(waitFor([&] { return !listed() && !hub.busy(); }));
+
+    // Exercise the modal through the same QML frame and input path as the launcher.
+    WatchTimeZone zone(&client);
+    // Keep the draft away from a minute boundary regardless of the host clock.
+    constexpr uint64_t epoch = 1700000000 + 2 * 86400;
+    flint::Writer utc;
+    utc.n(epoch, 8);
+    bool accepted = false;
+    client.request(flint::Method::time_set, utc.data,
+        [&](auto error, auto data) { accepted = error == flint::Error::ok && data.empty(); });
+    CHECK(waitFor([&] { return accepted; }));
+    zone.refreshHistory();
+    CHECK(waitFor([&] { return zone.lastSync() == "17.11.2023 01:13:20 UTC+03:00"; }));
+    const auto history = zone.lastSync();
+    hub.openComponent("system.settings", "main");
+    CHECK(waitFor([&] { return !hub.busy() && contains(client, "Date & time"); }));
+    const auto owner = core->runtime().generation();
+    const auto select = [&](int x, int y, std::string_view text) {
+        tap(x, y);
+        return client.advanceSimulation(50) && client.advanceSimulation(50) &&
+            active() == "system.settings" && core->runtime().generation() == owner &&
+            contains(client, text) && matchesRenderer(client, preview.image());
+    };
+    CHECK(select(120, 75, "Set manually"));
+    CHECK(select(140, 187, "Minute"));
+    CHECK(select(195, 200, "Set date and time?"));
+    CHECK(core->frameAcknowledgementPending());
+    CHECK(select(80, 200, "Set manually"));
+    CHECK(!core->frameAcknowledgementPending());
+    CHECK(select(140, 187, "Minute"));
+    CHECK(select(46, 30, "Day"));
+    CHECK(select(50, 140, "Day"));
+    CHECK(select(195, 200, "Set date and time?") && core->frameAcknowledgementPending());
+    CHECK(contains(client, "16.11.2023") && contains(client, "01:13:00   UTC+03:00"));
+    const int question = preview.revision();
+    preview.refresh();
+    preview.trackFrame(area, question, true);
+    // Queue both samples before Qt can swap. QTest mouse delivery pumps the event loop.
+    CHECK(button(140) && contains(client, "Set date and time?"));
+    CHECK(core->frameAcknowledgementPending());
+    CHECK(clipAndSwap(cut) && core->frameAcknowledgementPending());
+    CHECK(select(120, 140, "Set date and time?") && core->frameAcknowledgementPending());
+    CHECK(zone.timeSource() == "companion" && zone.lastSync() == history && core->now() >= epoch);
+    CHECK(clipAndSwap(0) && shown());
+    CHECK(select(120, 140, "Set manually"));
+    CHECK(core->now() / 60 == epoch / 60 - 1440);
+    CHECK(waitFor([&] { return zone.timeSource() == "manual" && zone.lastSync() == history; }));
+    client.syncTime();
+    CHECK(waitFor([&] {
+        return client.timeSynced() && zone.timeSource() == "companion" &&
+            PlatformClientTestAccess::idle(client);
+    }));
     preview.setActive(false);
     CHECK(!preview.sendTouch("down", 140, 120));
     return 0;
@@ -1334,7 +1389,8 @@ static int clockRoles() {
     QSet<QString> internal = {"system.boot/main", "system.operations/main", "system.status/main",
         "system.status/pairing", "system.status/quick", "system.status/alarm",
         "system.status/tools", "system.status/brightness", "system.status/light",
-        "system.status/lock", "system.calendar/day", "system.calendar/edit", "system.calendar/keys",
+        "system.status/lock", "system.status/manual_time", "system.calendar/day",
+        "system.calendar/edit", "system.calendar/keys",
         "system.launcher/details", "system.launcher/removable", "system.launcher/remove-confirm",
         "system.launcher/remove-result"};
     const auto before = client.diagnostics().value("requests");
@@ -1343,7 +1399,7 @@ static int clockRoles() {
         const auto packageId = package.value("id").toString();
         CHECK(package.value("factory").toBool() && expectedPackages.remove(packageId));
         if (packageId == "system.status")
-            CHECK(package.value("version").toInt() == 10);
+            CHECK(package.value("version").toInt() == 11);
         if (packageId == "system.calendar")
             CHECK(package.value("version").toInt() == 4);
         const auto rows = package.value("components").toList();
@@ -1406,7 +1462,8 @@ static int clockRoles() {
     CHECK(!open("system.calendar/day") && !open("system.calendar/edit") &&
         !open("system.calendar/keys") && !open("system.status/pairing") &&
         !open("system.status/tools") && !open("system.status/brightness") &&
-        !open("system.status/light") && !open("system.status/lock"));
+        !open("system.status/light") && !open("system.status/lock") &&
+        !open("system.status/manual_time"));
     const auto requests = client.diagnostics().value("requests");
     for (const auto &name : {"app", "preview", "missing"})
         hub.setRole(1, id, name);

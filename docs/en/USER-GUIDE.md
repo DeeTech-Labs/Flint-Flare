@@ -123,13 +123,13 @@ try again.
 
 ### World Clock in the simulator
 
-World Clock v3 requires the watch to track touches that cross a button edge
+World Clock v4 requires the watch to track touches that cross a button edge
 (`CapTouchBounds`). This lets you cancel **Remove** by dragging off the button,
 even if you return before releasing. If the watch does not report this capability,
 Ignite Hub stops before sending the package. Update the watch firmware, reconnect
 and try again.
 
-If you have v2, install v3 over it to keep your saved offsets. Uninstalling
+If you have v2 or v3, install v4 over it to keep your saved offsets. Uninstalling
 World Clock deletes them.
 
 In Ignite Hub, select **Install Ignite** and open the built
@@ -144,8 +144,10 @@ Adjust them manually for seasonal changes. The number beside an offset shows
 the day difference relative to the local watch date.
 
 If you see dashes or **Check time**, go to **My watch → Watch settings →
-Time and time zone** and select **Sync time**. The list updates after a sync
-or a change to the watch’s offset without restarting World Clock. Disconnecting
+Time and time zone** and select **Sync time**. World Clock v4 clears
+**Check time** when the watch accepts a manual time setting. The warning
+returns if the watch restores a saved time after a restart. The list updates
+after a time or offset change without restarting World Clock. Disconnecting
 the simulator removes its packages and data.
 
 ### Settings in the simulator
@@ -177,6 +179,14 @@ Tap a row to open a section or change a setting.
   24-hour clock, date order and first day of the week. **Date** shows an example.
   **Last sync** shows the date of the last successful sync using the selected
   offset and date format. A dash means the date is unknown.
+  Choose **Set manually**, tap a field and adjust it with **−** or **+**.
+  Tap **Next**. Keep the whole watch screen in view and check the local date,
+  time and UTC offset. If the clock was unset, check the draft date carefully.
+  Tap **Set time** to apply the change and reset seconds to zero.
+  Swipe right on the confirmation screen to return to the editor.
+  Swipe right in the editor to cancel without saving.
+  On a watch with a real-time clock (RTC), **Time set** and **RTC unconfirmed**
+  mean the system accepted the time but could not confirm the hardware write.
 - **Power** offers five profiles. An arrow marks the active one.
 - **Bluetooth** shows **Unavailable** in the simulator.
 - **Language** switches between English and Russian when you tap the bottom row.
@@ -274,6 +284,10 @@ Open **Diagnostics → Sensors**, select a source and click **Start diagnostics*
 ### Time and time zone
 
 Open My watch → Watch settings → Time and time zone to compare the computer’s current offset with the last offset confirmed by the watch.
+
+Return to **Overview** or reopen **My watch → Watch settings** to refresh the time source. When the watch reports a manual setting, Flare shows **Time set manually on the watch** in both places. During a sync, Flare shows progress. If the previous attempt failed, the message appears below the current manual time source. If the reply to a time update arrives late or has an invalid format, Flare asks the watch for its current time source. The sync error stays visible until the next attempt or disconnect. A missing RTC confirmation does not tell you whether the hardware clock changed. Check the time after restarting the watch. The date under **Last confirmed sync** in watch settings stays the same. The next computer sync replaces the manual time.
+
+After a restart, the watch determines the source again. It can read the RTC, restore a saved time or report that the clock is unset. If the hardware write was unconfirmed, the RTC may still hold the previous time.
 
 **Last confirmed sync** shows the record from the connected watch using its current UTC offset, date order and 12- or 24-hour format. Changing the offset displays the same instant in the new local time. Flare reads the history on connection, when opening watch settings and after confirmation. The restored-time warning clears when the watch accepts UTC from the computer. While a real-time clock (RTC) write is pending or if it fails, the previous sync date stays visible. Missing or invalid history appears as unknown. If the watch restored a saved time, its clock may be behind. Select **Sync time**.
 

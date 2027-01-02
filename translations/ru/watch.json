@@ -1,5 +1,9 @@
 {
     "contexts": {
+        "TimeSyncFeedback": {
+            "Last sync attempt — %1": "Последняя попытка синхронизации — %1",
+            "Time set manually on the watch": "Время задано вручную на часах"
+        },
         "WatchSettingsPage": {
             "Connecting to your watch…": "Подключаем часы…",
             "No watch connected": "Часы не подключены",

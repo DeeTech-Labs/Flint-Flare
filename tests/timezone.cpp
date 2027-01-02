@@ -1,3 +1,4 @@
+#include "localization/Localization.h"
 #include "platform_app/WatchTimeZone.h"
 
 #include <QScopeGuard>
@@ -51,6 +52,9 @@ struct PlatformClientTestAccess {
     }
     static void expireDeadline(PlatformClient &client) {
         client.timeSyncDeadline_.setRemainingTime(0);
+    }
+    static void expireSync(PlatformClient &client) {
+        client.expireTimeSync();
     }
     static uint64_t sentEpoch(const PlatformClient &client) {
         flint::Reader reader{client.pending_->frame.payload};
@@ -130,6 +134,15 @@ private slots:
         QCOMPARE(zone.lastSync(), "11/14/2023 06:43:20 PM UTC-03:30");
         QVERIFY(update(history("4102444800", "companion", "0", "12", "ymd")));
         QCOMPARE(zone.lastSync(), "2100-01-01 12:00:00 AM UTC+00:00");
+        zone.refreshHistory();
+        QVERIFY(zone.timeSource().isEmpty());
+        QVERIFY(Access::reply(
+            client, settings_get, flint::Error::ok, history("1700000000", "manual")));
+        QCOMPARE(zone.timeSource(), "manual");
+        QCOMPARE(zone.lastSync(), "15.11.2023 03:58:20 UTC+05:45");
+        QVERIFY(update(history("0", "manual")));
+        QCOMPARE(zone.timeSource(), "manual");
+        QVERIFY(zone.lastSync().isEmpty());
         QVERIFY(update(history("0", "unset")));
         QCOMPARE(zone.timeSource(), "unset");
         QVERIFY(zone.lastSync().isEmpty());
@@ -152,6 +165,27 @@ private slots:
         QVERIFY(update(history("1700000000", "rtc", "999")));
         QVERIFY(zone.lastSync().isEmpty() && !zone.error().isEmpty());
     }
+    void returnDuringOffsetRead() {
+        using enum flint::Method;
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        WatchTimeZone zone(&client);
+        client.startSimulator();
+        QTRY_VERIFY(!zone.busy() && Access::idle(client));
+        zone.refresh();
+        zone.refreshHistory();
+        QVERIFY(Access::reply(client, settings_get, flint::Error::ok,
+            history("1700000000", "companion")));
+        QVERIFY(zone.timeSource().isEmpty());
+        QTRY_VERIFY(Access::pending(client, settings_get));
+        QVERIFY(Access::reply(client, settings_get, flint::Error::ok,
+            history("1700000000", "manual")));
+        QCOMPARE(zone.timeSource(), "manual");
+        QCOMPARE(zone.lastSync(), "15.11.2023 03:58:20 UTC+05:45");
+        zone.refreshHistory();
+        QVERIFY(Access::reply(client, settings_get, flint::Error::io_error, {}));
+        QVERIFY(zone.lastSync().isEmpty() && zone.timeSource().isEmpty());
+    }
     void historyConfirmationAndSession() {
         using enum flint::Method;
         PlatformClient client;
@@ -171,6 +205,7 @@ private slots:
         Access::pollStatus(client);
         QVERIFY(Access::reply(client, time_status, flint::Error::ok, status(2)));
         QVERIFY(client.timeSynced());
+        QVERIFY(zone.timeSource().isEmpty());
         QCOMPARE(zone.lastSync(), previous);
         QVERIFY(Access::reply(
             client, settings_get, flint::Error::ok, history("1800000000", "companion")));
@@ -197,8 +232,111 @@ private slots:
         QCOMPARE(zone.timeSource(), newSource);
         QVERIFY(zone.lastSync().isEmpty());
     }
+    void sourceAfterConfirmedSync() {
+        using enum flint::Method;
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        WatchTimeZone zone(&client);
+        client.startSimulator();
+        QTRY_VERIFY(!zone.busy() && Access::idle(client));
+        client.syncTime();
+        QVERIFY(Access::step(client, time_set));
+        QCOMPARE(zone.timeSource(), "companion");
+        QVERIFY(Access::reply(client, time_status, flint::Error::ok, status(2)));
+        QVERIFY(client.timeSynced() && zone.timeSource().isEmpty());
+        // A manual edit after time_status keeps the confirmed sync record.
+        QVERIFY(Access::reply(
+            client, settings_get, flint::Error::ok, history("1800000000", "manual")));
+        QCOMPARE(zone.timeSource(), "manual");
+        const auto previous = zone.lastSync();
+        QVERIFY(!previous.isEmpty());
+        QTRY_VERIFY(Access::idle(client));
+
+        client.syncTime();
+        QVERIFY(Access::step(client, time_set));
+        zone.refresh();
+        QVERIFY(zone.busy());
+        QVERIFY(Access::reply(client, time_status, flint::Error::ok, status(2)));
+        QVERIFY(client.timeSynced() && zone.busy() && zone.timeSource().isEmpty());
+        QCOMPARE(zone.lastSync(), previous);
+        // Finish the offset check before reading the source. Its error must survive.
+        QVERIFY(Access::reply(client, settings_get, flint::Error::io_error));
+        QVERIFY(!zone.busy() && !zone.error().isEmpty());
+        QCOMPARE(zone.lastSync(), previous);
+        QVERIFY(Access::step(client, info));
+        QVERIFY(Access::reply(client, settings_get, flint::Error::io_error));
+        QVERIFY(client.timeSynced() && client.timeSyncError().isEmpty());
+        QVERIFY(zone.timeSource().isEmpty() && zone.lastSync().isEmpty());
+        QVERIFY(!zone.error().isEmpty());
+    }
+    void uncertainTimeSet_data() {
+        QTest::addColumn<bool>("timerFirst");
+        QTest::addColumn<bool>("malformed");
+        QTest::newRow("timer before reply") << true << false;
+        QTest::newRow("late reply before timer") << false << false;
+        QTest::newRow("malformed acknowledgement") << false << true;
+    }
+    void uncertainTimeSet() {
+        using enum flint::Method;
+        QFETCH(bool, timerFirst);
+        QFETCH(bool, malformed);
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        WatchTimeZone zone(&client);
+        client.startSimulator();
+        QVERIFY(Access::step(client, hello));
+        QVERIFY(Access::step(client, info));
+        QVERIFY(
+            Access::reply(client, settings_get, flint::Error::ok, history("1700000000", "manual")));
+        QCOMPARE(zone.timeSource(), "manual");
+        client.syncTime();
+        QVERIFY(Access::pending(client, time_set));
+        if (malformed) {
+            QVERIFY(Access::reply(client, time_set, flint::Error::ok, {0}));
+        } else {
+            Access::expireDeadline(client);
+            if (timerFirst) {
+                Access::expireSync(client);
+                QVERIFY(zone.timeSource().isEmpty());
+            }
+            // The watch can accept the request even when the PC no longer awaits a reply.
+            QVERIFY(Access::step(client, time_set));
+        }
+        QVERIFY(!client.timeSynced() && !client.timeSyncBusy());
+        const auto error = client.timeSyncError();
+        QCOMPARE(error,
+            malformed ? QStringLiteral("Invalid time status response")
+                      : QStringLiteral("Time synchronization confirmation timed out"));
+        QVERIFY(zone.timeSource().isEmpty());
+        QVERIFY(Access::reply(
+            client, settings_get, flint::Error::ok, history("1800000000", "companion")));
+        QCOMPARE(zone.timeSource(), "companion");
+        QVERIFY(!client.timeSynced());
+        QCOMPARE(client.timeSyncError(), error);
+        QVERIFY(Access::idle(client));
+    }
+    void queuedTimeSetDoesNotInvalidateSource() {
+        using enum flint::Method;
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        WatchTimeZone zone(&client);
+        client.startSimulator();
+        QVERIFY(Access::step(client, hello));
+        QVERIFY(Access::step(client, info));
+        QVERIFY(
+            Access::reply(client, settings_get, flint::Error::ok, history("1700000000", "manual")));
+        client.request(info, {}, [](auto, auto) {});
+        client.syncTime();
+        QVERIFY(Access::hasTimeSet(client) && Access::pending(client, info));
+        Access::expireSync(client);
+        QVERIFY(Access::step(client, info));
+        QVERIFY(Access::idle(client));
+        QCOMPARE(zone.timeSource(), "manual");
+    }
     void checkpointAfterRtcFailure() {
         using enum flint::Method;
+        Localization localization;
+        localization.setLanguage("en");
         PlatformClient client;
         client.setAutoSyncTime(false);
         WatchTimeZone zone(&client);
@@ -220,7 +358,13 @@ private slots:
         QCOMPARE(zone.lastSync(), previous);
         Access::pollStatus(client);
         QVERIFY(Access::reply(client, time_status, flint::Error::ok, status(3)));
-        QVERIFY(!client.timeSynced() && !client.timeSyncError().isEmpty());
+        QVERIFY(!client.timeSynced());
+        QCOMPARE(client.timeSyncError(),
+            QStringLiteral("Time updated. RTC write unconfirmed (%1)")
+                .arg(platformError(flint::Error::io_error)));
+        localization.setLanguage("ru");
+        QCOMPARE(client.timeSyncError(),
+            QStringLiteral("Время обновлено. Запись в RTC не подтверждена (Ошибка хранения)"));
         QCOMPARE(zone.timeSource(), "companion");
         QCOMPARE(zone.lastSync(), previous);
     }

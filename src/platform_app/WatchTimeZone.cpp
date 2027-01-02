@@ -65,7 +65,8 @@ TimeSettings decodeSettings(const flint::Bytes &data) {
         return {};
 
     const auto source = fields.value("time_source");
-    if (source == "rtc" || source == "companion" || source == "checkpoint" || source == "unset")
+    if (source == "rtc" || source == "companion" || source == "checkpoint" ||
+        source == "manual" || source == "unset")
         settings.source = source;
     static const QRegularExpression number(QStringLiteral(R"(\A[+-]?[0-9]+\z)"));
     const auto offset = fields.value("utc_offset");
@@ -105,6 +106,8 @@ WatchTimeZone::WatchTimeZone(PlatformClient *client, std::function<QDateTime()> 
         timer_.start();
         refresh();
     });
+    connect(client_, &PlatformClient::simulationSettingsInput, this, &WatchTimeZone::refreshHistory);
+    connect(client_, &PlatformClient::utcUnconfirmed, this, &WatchTimeZone::refreshHistory);
     connect(client_, &PlatformClient::utcAccepted, this, [this] {
         // Acceptance replaces an approximate checkpoint even if the RTC later fails.
         ++historyRequest_;
@@ -114,13 +117,15 @@ WatchTimeZone::WatchTimeZone(PlatformClient *client, std::function<QDateTime()> 
     connect(client_, &PlatformClient::timeSyncChanged, this, [this] {
         if (!client_->timeSynced())
             return;
-        // Refresh the watch record without restarting offset negotiation or clearing its errors.
-        read({}, true);
+        // A completed sync confirms the operation, but the watch may already have
+        // switched to manual time. Wait for a fresh source, even during an offset check.
+        refreshHistory();
         checkComputer();
     });
     connect(client_, &PlatformClient::disconnected, this, [this] {
         timer_.stop();
         ++session_;
+        historyDeferred_ = false;
         lastSync_.clear();
         timeSource_.clear();
         busy_ = false;
@@ -174,10 +179,23 @@ void WatchTimeZone::setFollowComputer(bool enabled) {
     QSettings().setValue(FollowKey, enabled);
     refresh();
 }
+void WatchTimeZone::refreshHistory() {
+    if (!client_->connected())
+        return;
+    timeSource_.clear();
+    if (busy_) {
+        historyDeferred_ = true;
+        ++historyRequest_;
+    } else {
+        read({}, true);
+    }
+    emit changed();
+}
 void WatchTimeZone::refresh() {
     if (busy_ || !client_->connected())
         return;
     computer_ = sample();
+    timeSource_.clear();
     busy_ = true;
     failure_ = flint::Error::ok;
     if (follow_)
@@ -262,6 +280,12 @@ void WatchTimeZone::finish(flint::Error error) {
     const QPointer<WatchTimeZone> guard(this);
     client_->setOffsetStatus(
         ready ? PlatformClient::OffsetStatus::Ready : PlatformClient::OffsetStatus::Failed);
-    if (guard)
+    if (!guard)
+        return;
+    if (historyDeferred_) {
+        historyDeferred_ = false;
+        refreshHistory();
+    } else {
         emit changed();
+    }
 }

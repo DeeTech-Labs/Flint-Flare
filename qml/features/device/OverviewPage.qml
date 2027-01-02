@@ -7,6 +7,10 @@ AppPage {
     id: page
     required property var session
     required property var presentation
+    onCurrentSwipePageChanged: {
+        if (currentSwipePage && session && session.connected)
+            watchTimeZone.refreshHistory()
+    }
     signal connectRequested
     signal watchRequested
     signal facesRequested
@@ -16,6 +20,7 @@ AppPage {
         session: page.session
     }
     DeviceHero {
+        timeSource: watchTimeZone.timeSource
         Layout.fillWidth: true
         frameVisible: !page.inSwipeView || page.currentSwipePage
         session: page.session
