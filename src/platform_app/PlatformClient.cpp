@@ -1,4 +1,5 @@
 #include "PlatformClient.h"
+#include "scenario_clock.h"
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -402,9 +403,12 @@ void PlatformClient::pairing(const QString &action) {
     });
 }
 void PlatformClient::startSimulator() {
-    resetConnection([this] { startSimulatorNow(); });
+    resetConnection([this] { startSimulatorNow(false); });
 }
-void PlatformClient::startSimulatorNow() {
+void PlatformClient::startScenarioSimulator() {
+    resetConnection([this] { startSimulatorNow(true); });
+}
+void PlatformClient::startSimulatorNow(bool scenario) {
     simulation_ = std::make_unique<QTemporaryDir>();
     auto root = simulation_->path();
     QDir().mkpath(root + "/packages");
@@ -465,11 +469,7 @@ void PlatformClient::startSimulatorNow() {
 #endif
     virtualLowEnergy_ = false;
     p.background_low_energy = [this] { return virtualLowEnergy_; };
-    p.microseconds = [] {
-        return uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
-            std::chrono::steady_clock::now().time_since_epoch())
-                .count());
-    };
+    p.microseconds = ignite::simulatorClock(scenario);
     p.build_id = "desktop-simulator-v1";
     p.system_ui = true;
     p.monotonic = [this] { return simulationNow(); };

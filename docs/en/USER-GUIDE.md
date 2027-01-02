@@ -51,6 +51,25 @@ Choose **Connection → Start simulator** and open **Overview → Watch screen**
 
 In button-only apps such as Counter, a click simulates a button press and release. Space and Enter also act as the button. Up, Down and the mouse wheel send rotation events. A connected watch preview only displays the screen.
 
+### Quick settings on the virtual watch
+
+Swipe down from the top of the watch face. The top row shows the current
+profile. Tap **Use Economy** to limit brightness to 40% and pause background
+services. **Turn economy off** always selects Balanced. In Watch only, use
+**Exit** to return to Balanced or **Economy** to switch directly to Economy.
+Both buttons close the panel. The Settings gear is disabled in Watch only.
+
+### Time and date formats
+
+In the simulator, swipe left on the watch face and open **Settings → Formats**.
+Tap a row to choose a 12 or 24 hour clock, change the date order or select the
+first day of the week. The displayed date is an example. Tap **EN** or **RU**
+at the top right to change the language.
+
+Return to the stock watch face to check the time and date. Open **Events**
+to see the new weekday order. Simulator preferences do not change the settings
+on a physical watch.
+
 ### Events
 
 The Lua-enabled Spark factory menu has six entries. Look for Alarms, Countdown, Events, Services, Settings and Watch faces. Their order can vary. You can try the calendar in the simulator.

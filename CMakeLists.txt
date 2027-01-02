@@ -31,6 +31,9 @@ set(FLINT_BLE_SOURCES
     src/device/BluezPairingAgent.cpp src/device/BluezPairingAgent.h
     src/device/BluezGattSession.cpp src/device/BluezGattSession.h
 )
+# The SDK provides the host clock selection shared with its desktop scenario runner.
+set_property(SOURCE src/platform_app/PlatformClient.cpp APPEND PROPERTY
+    INCLUDE_DIRECTORIES "${FLINT_PLATFORM_DIR}/tools")
 set(FLINT_APP_SOURCES
     src/platform_app/WatchTimeZone.cpp src/platform_app/WatchTimeZone.h
     src/platform_app/BackgroundServices.cpp src/platform_app/BackgroundServices.h

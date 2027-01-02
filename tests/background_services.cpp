@@ -1,12 +1,14 @@
 #include "platform_app/BackgroundServices.h"
 #include "platform_app/IgniteHub.h"
 #include <QCoreApplication>
+#include <QDebug>
 #include <QElapsedTimer>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QThread>
 #include <cstdio>
 #include <cstdlib>
+#include <flint/background.h>
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x)) {                                                                                \
@@ -15,6 +17,16 @@
         }                                                                                          \
     } while (false)
 struct PlatformClientTestAccess {
+    static void logStartFailure(const PlatformClient &client, const BackgroundServices &background,
+        const QVariantMap &row) {
+        qWarning() << "First service dispatch failed:"
+                   << "busy" << background.busy() << "updating" << background.updating()
+                   << "pendingMethod" << (client.pending_ ? int(client.pending_->frame.method) : -1)
+                   << "queued" << client.queue_.size() << "state" << row.value("state") << "reason"
+                   << row.value("reason") << "error" << row.value("error") << "callbacks"
+                   << row.value("callbacks") << "maxCallbackUs" << row.value("maxCallbackUs")
+                   << "message" << background.message();
+    }
     static void metadataError(PlatformClient &client) {
         CHECK(client.pending_ && client.pending_->frame.method == flint::Method::services);
         const auto frame = client.pending_->frame;
@@ -63,7 +75,7 @@ int main(int argc, char **argv) {
     client.setAutoSyncTime(false);
     IgniteHub hub(&client);
     BackgroundServices background(&client);
-    client.startSimulator();
+    client.startScenarioSimulator();
     CHECK(waitFor([&] { return client.connected() && !hub.packages().empty(); }));
     CHECK(!background.panelActive() && background.services().empty());
     hub.install(QUrl::fromLocalFile(QString::fromUtf8(FLINT_THERMOMETER_PACKAGE)));
@@ -109,8 +121,16 @@ int main(int argc, char **argv) {
             request(client, flint::Method::permission_set, std::move(w.data)) == flint::Error::ok);
     }
     background.control(0, "demo.thermometer-service", "worker");
-    CHECK(waitFor(
-        [&] { return !background.busy() && service(background).value("state").toInt() == 2; }));
+    // A start acknowledgement can precede the first dispatch of the Lua start event.
+    const bool started = waitFor([&] {
+        const auto row = service(background);
+        return !background.busy() &&
+            row.value("state").toInt() == int(flint::ServiceState::running) &&
+            row.value("callbacks").toULongLong() > 0;
+    });
+    if (!started)
+        PlatformClientTestAccess::logStartFailure(client, background, service(background));
+    CHECK(started);
     int modelResets = 0;
     QObject::connect(
         &background, &QAbstractItemModel::modelReset, &application, [&] { ++modelResets; });
@@ -186,7 +206,7 @@ int main(int argc, char **argv) {
     background.setPanelActive(false);
     client.disconnectDevice();
     CHECK(background.services().empty() && !background.busy());
-    client.startSimulator();
+    client.startScenarioSimulator();
     CHECK(waitFor([&] { return client.connected(); }));
     CHECK(background.message().isEmpty()); // Old-session notices never describe the new device.
 

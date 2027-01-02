@@ -232,7 +232,7 @@ int main(int argc, char **argv) {
                 return;
             }
         });
-        QTimer::singleShot(0, &client, &PlatformClient::startSimulator);
+        QTimer::singleShot(0, &client, &PlatformClient::startScenarioSimulator);
         return steps.run(20000, 5, [&, state] {
             fprintf(stderr, "Background UI timeout: phase=%d, hub=%s, services=%s\n", state->phase,
                 qPrintable(hub.message()), qPrintable(backgroundServices.message()));
@@ -646,7 +646,7 @@ int main(int argc, char **argv) {
                     steps.finish(10);
                     return;
                 }
-                client.startSimulator();
+                client.startScenarioSimulator();
                 theme->setProperty("mode", 2);
                 localization.setLanguage("ru");
                 window->setWidth(1320);
@@ -716,7 +716,7 @@ int main(int argc, char **argv) {
                 return;
             }
         });
-        QTimer::singleShot(0, &client, &PlatformClient::startSimulator);
+        QTimer::singleShot(0, &client, &PlatformClient::startScenarioSimulator);
         return steps.run(15000, 4, [&, state, factoryCount] {
             fprintf(stderr,
                 "Offline smoke test timed out: %s; phase=%d, page=%d, zoneStep=%d, "

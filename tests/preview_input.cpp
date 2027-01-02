@@ -148,11 +148,24 @@ static int gestures() {
     down(142, 10);
     move(145, 36);
     up(150, 90);
-    CHECK(client.advanceSimulation(50) && contains(client, "Brightness"));
+    CHECK(client.advanceSimulation(50) && contains(client, "Balanced") &&
+        contains(client, "Use Economy"));
+    const int initialBrightness = client.virtualBrightness();
+    CHECK(initialBrightness > 40);
+    tap(140, 78);
+    CHECK(client.advanceSimulation(50) && contains(client, "Turn economy off") &&
+        contains(client, "max 40%") && client.virtualBrightness() == 40);
+    CHECK(waitFor([&] { return matchesRenderer(client, preview.image()); }));
+    tap(140, 78);
+    CHECK(client.advanceSimulation(50) && contains(client, "Balanced") &&
+        contains(client, "Use Economy") && !contains(client, "max 40%"));
+    // Core lowers a new cap immediately but rate-limits upward changes to once a second.
+    CHECK(client.advanceSimulation(1000) && client.virtualBrightness() == initialBrightness);
     down(140, 180);
     move(140, 90);
     up(140, 90);
-    CHECK(client.advanceSimulation(50) && !contains(client, "Brightness"));
+    CHECK(client.advanceSimulation(50) && !contains(client, "Use Economy") &&
+        active() == "system.clock");
 
     down(200, 120);
     move(70, 120);
