@@ -155,6 +155,15 @@ MetalSurface {
                 width: 280 * fit
                 height: 240 * fit
                 source: "image://ignite/" + preview.revision
+                function trackPresentation() {
+                    if (card.session.simulated && visible && preview.active
+                            && source.toString() === "image://ignite/" + preview.revision
+                            && (status === Image.Ready || status === Image.Error))
+                        preview.trackFrame(frame, preview.revision, status === Image.Ready)
+                }
+                onStatusChanged: Qt.callLater(trackPresentation)
+                onSourceChanged: Qt.callLater(trackPresentation)
+                onVisibleChanged: Qt.callLater(trackPresentation)
                 sourceSize.width: 280
                 sourceSize.height: 240
                 cache: false

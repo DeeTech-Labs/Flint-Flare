@@ -3,6 +3,7 @@
 #include <QElapsedTimer>
 #include <QImage>
 #include <QQuickImageProvider>
+#include <QQuickItem>
 class Preview : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY changed)
@@ -26,6 +27,7 @@ public:
         return image_;
     }
     Q_INVOKABLE void refresh();
+    Q_INVOKABLE void trackFrame(QQuickItem *item, int revision, bool ready);
     Q_INVOKABLE bool sendInput(const QString &kind, int value = 0);
     Q_INVOKABLE bool sendTouch(const QString &phase, qreal x = 0, qreal y = 0);
     Q_INVOKABLE void setInputFocus(bool focused);
@@ -38,6 +40,7 @@ private:
     QTimer timer_;
     QImage image_;
     int revision_{};
+    std::optional<FlintRender::Scene> pendingFrame_;
     QString status_;
     bool busy_{};
     bool pollingActive_{true};

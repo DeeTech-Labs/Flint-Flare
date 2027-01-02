@@ -6,6 +6,7 @@
 #include "platform_app/Studio.h"
 #include "platform_app/WatchTimeZone.h"
 #include <algorithm>
+#include <flint/icons.h>
 #include <vector>
 
 #include <QApplication>
@@ -598,6 +599,69 @@ static int gestures() {
     move(140, 90);
     up(140, 90);
     CHECK(client.advanceSimulation(50) && active() == "system.clock");
+    // A freshly installed package can be anywhere in the catalog. Find its
+    // selected row after asking the real launcher to scroll into view.
+    IgniteHub hub(&client);
+    const auto listed = [&] {
+        for (const auto &entry : hub.packages())
+            if (entry.toMap().value("id").toString() == QString::fromStdString(id))
+                return true;
+        return false;
+    };
+    hub.refresh();
+    CHECK(waitFor(listed));
+    CHECK(core->launch("system.launcher", "main") == flint::Error::ok);
+    CHECK(client.advanceSimulation(500));
+    int slot = 0;
+    core->packages().visit([&](const flint::Installed &app) {
+        for (const auto &component : app.manifest.components) {
+            if (app.manifest.id == id && component.id == "main")
+                return false;
+            if (flint::launcherApp(app, component))
+                ++slot;
+        }
+        return true;
+    });
+    CHECK(preview.sendInput("rotate", slot) && client.advanceSimulation(50));
+    CHECK(core->scene(scene) == flint::Error::ok);
+    const auto row = std::find_if(scene.ops, scene.ops + scene.count,
+        [](const auto &op) { return op.kind == FlintRender::Rounded && op.w == 246; });
+    CHECK(row != scene.ops + scene.count);
+    const int rowY = row->y + 24;
+    const auto card = [&] {
+        return preview.sendTouch("down", 105, rowY) && client.advanceSimulation(625) &&
+            preview.sendTouch("up", 105, rowY) && client.advanceSimulation(20) &&
+            contains(client, "Remove package");
+    };
+    const auto shown = [&] {
+        return waitFor([&] { return !core->frameAcknowledgementPending(); }) &&
+            client.advanceSimulation(5);
+    };
+    const auto button = [&](int y) {
+        return preview.sendTouch("down", 115, y) && preview.sendTouch("up", 115, y) &&
+            client.advanceSimulation(20);
+    };
+    CHECK(card() && core->frameAcknowledgementPending());
+    CHECK(button(205) && !contains(client, "Remove package?"));
+    CHECK(shown() && contains(client, "Remove package"));
+    CHECK(button(205) && contains(client, "Remove package?"));
+    const int stale = preview.revision();
+    preview.refresh();
+    preview.trackFrame(area, stale, false);
+    CHECK(contains(client, "Remove package?") && core->frameAcknowledgementPending());
+    CHECK(button(151) && contains(client, "Remove package?"));
+    CHECK(shown() && button(205) && !contains(client, "Remove package?"));
+    CHECK(shown() && button(205) && contains(client, "Remove package?"));
+    // A load error for this revision closes the dialog even if a swap is queued.
+    preview.trackFrame(area, preview.revision(), false);
+    CHECK(client.advanceSimulation(50) && !contains(client, "Remove package?"));
+    flint::Installed found;
+    CHECK(core->packages().locate(id, found) == flint::Error::ok);
+    CHECK(card() && shown() && button(205) && shown() && contains(client, "Remove package?"));
+    CHECK(button(151) && contains(client, "Package removed"));
+    CHECK(core->packages().locate(id, found) == flint::Error::source_unavailable);
+    CHECK(shown() && button(201) && active() == "system.launcher");
+    CHECK(waitFor([&] { return !listed(); }));
     preview.setActive(false);
     CHECK(!preview.sendTouch("down", 140, 120));
     return 0;
@@ -875,8 +939,9 @@ static int clockRoles() {
     QSet<QString> internal = {"system.boot/main", "system.operations/main", "system.status/main",
         "system.status/pairing", "system.status/quick", "system.status/alarm",
         "system.status/tools", "system.status/brightness", "system.status/light",
-        "system.status/lock", "system.calendar/day", "system.calendar/edit",
-        "system.calendar/keys"};
+        "system.status/lock", "system.calendar/day", "system.calendar/edit", "system.calendar/keys",
+        "system.launcher/details", "system.launcher/removable", "system.launcher/remove-confirm",
+        "system.launcher/remove-result"};
     const auto before = client.diagnostics().value("requests");
     for (const auto &entry : hub.packages()) {
         const auto package = entry.toMap();

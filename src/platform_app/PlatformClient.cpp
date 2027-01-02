@@ -38,12 +38,7 @@ PlatformClient::PlatformClient(QObject *parent) : QObject(parent) {
     connect(&timeSyncTimeout_, &QTimer::timeout, this, &PlatformClient::expireTimeSync);
     simulationTick_.setSingleShot(true);
     simulationTick_.setTimerType(Qt::PreciseTimer);
-    connect(&simulationTick_, &QTimer::timeout, this, [this] {
-        if (core_ && core_->tick())
-            emit simulationSceneChanged();
-        drainSimulationEvents();
-        scheduleSimulation();
-    });
+    connect(&simulationTick_, &QTimer::timeout, this, &PlatformClient::tickSimulation);
     pairingPoll_.setInterval(1000);
     connect(&pairingPoll_, &QTimer::timeout, this, [this] {
         if (localTrustChannel() && !pending_ && !pairingConfirming_)
@@ -981,6 +976,19 @@ void PlatformClient::setAutoSyncTime(bool enabled) {
     emit changed();
 }
 
+void PlatformClient::tickSimulation() {
+    if (!core_)
+        return;
+    // A launcher action can remove a package without a request from Ignite Hub.
+    const auto catalog = core_->packages().revision();
+    const bool dirty = core_->tick();
+    if (core_->packages().revision() != catalog)
+        emit simulationCatalogChanged();
+    if (dirty && core_)
+        emit simulationSceneChanged();
+    drainSimulationEvents();
+    scheduleSimulation();
+}
 void PlatformClient::scheduleSimulation() {
     if (!core_) {
         simulationTick_.stop();
@@ -1064,10 +1072,7 @@ bool PlatformClient::advanceSimulation(int milliseconds) {
         simulationOffset_ > UINT64_MAX - uint64_t(milliseconds))
         return false;
     simulationOffset_ += uint64_t(milliseconds);
-    if (core_->tick())
-        emit simulationSceneChanged();
-    drainSimulationEvents();
-    scheduleSimulation();
+    tickSimulation();
     return true;
 }
 
@@ -1085,9 +1090,6 @@ void PlatformClient::setVirtualLowEnergy(bool enabled) {
     if (!core_ || !connected_ || virtualLowEnergy_ == enabled)
         return;
     virtualLowEnergy_ = enabled;
-    if (core_->tick())
-        emit simulationSceneChanged();
-    drainSimulationEvents();
-    scheduleSimulation();
+    tickSimulation();
     emit changed();
 }

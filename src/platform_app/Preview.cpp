@@ -1,5 +1,7 @@
 #include "Preview.h"
 #include <QFile>
+#include <QPointer>
+#include <QQuickWindow>
 #include <algorithm>
 Preview::Preview(PlatformClient *client)
     : client_(client), cache_(std::make_unique<QTemporaryDir>()) {
@@ -30,6 +32,7 @@ Preview::Preview(PlatformClient *client)
         timer_.stop();
         busy_ = false;
         clearResources();
+        pendingFrame_.reset();
         sample_.reset();
         status_.clear();
         image_.fill(QColor("#080d18"));
@@ -46,11 +49,15 @@ void Preview::refresh() {
         const auto error = core->scene(scene);
         const auto elapsed = clock_.nsecsElapsed() - start;
         busy_ = false;
+        pendingFrame_.reset();
         if (error == flint::Error::ok) {
             paint(scene, elapsed, false);
+            if (core->frameAcknowledgementPending())
+                pendingFrame_ = scene;
             status_ = tr("Shared Ignite Renderer");
             ++revision_;
         } else {
+            core->notifyFrameFailed();
             sample_.reset();
             status_ = platformError(error);
         }
@@ -58,6 +65,44 @@ void Preview::refresh() {
         return;
     }
     refreshRemote();
+}
+void Preview::trackFrame(QQuickItem *item, int revision, bool ready) {
+    auto *core = client_->simulator();
+    if (!pendingFrame_ || revision != revision_ || !pollingActive_ || !core || !item)
+        return;
+    if (!ready) {
+        pendingFrame_.reset();
+        core->notifyFrameFailed();
+        setInputFocus(false);
+        return;
+    }
+    QPointer<QQuickWindow> window(item->window());
+    if (!window)
+        return;
+    const auto current = [this, frame = QPointer<QQuickItem>(item), window, revision] {
+        return pendingFrame_ && revision == revision_ && pollingActive_ && client_->simulator() &&
+            frame && frame->isVisible() && frame->width() > 0 && frame->height() > 0 && window &&
+            frame->window() == window && window->isExposed();
+    };
+    // A ready image may still be waiting for the scene graph. Subscribe before the
+    // next sync so a swap queued for an older image cannot arm a destructive tap.
+    connect(
+        window, &QQuickWindow::afterAnimating, this,
+        [this, window, current] {
+            if (!current())
+                return;
+            connect(
+                window, &QQuickWindow::frameSwapped, this,
+                [this, current] {
+                    if (!current())
+                        return;
+                    client_->simulator()->notifyFramePresented(*pendingFrame_);
+                    pendingFrame_.reset();
+                },
+                Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
+        },
+        Qt::SingleShotConnection);
+    window->update();
 }
 void Preview::refreshRemote() {
     if (!client_->packageBudgetKnown())
@@ -279,6 +324,7 @@ void Preview::setActive(bool active) {
     }
     if (!active) {
         setInputFocus(false);
+        pendingFrame_.reset();
         sample_.reset();
         interrupted_ = busy_;
     }
