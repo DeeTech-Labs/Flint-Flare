@@ -150,6 +150,25 @@ static int worldClock() {
     CHECK(tap(100, 130) && contains(client, "UTC+01:00"));
     CHECK(tap(200, 190));
     CHECK(waitFor([&] { return contains(client, "UTC+01:00") && showsLocalTime(345); }));
+
+    // Let the storage write interval expire so it cannot mask an accidental removal.
+    CHECK(client.advanceSimulation(1000));
+    CHECK(tap(60, 100) && contains(client, "Remove"));
+    // Leave Remove by one pixel and return before the simulator processes the contact.
+    CHECK(preview.sendTouch("down", 50, 193));
+    CHECK(preview.sendTouch("move", 136, 193));
+    CHECK(preview.sendTouch("move", 50, 193));
+    CHECK(preview.sendTouch("up", 50, 193));
+    CHECK(client.advanceSimulation(50));
+    CHECK(contains(client, "Remove") && contains(client, "UTC+01:00"));
+    CHECK(tap(30, 27));
+    CHECK(waitFor([&] { return contains(client, "UTC+01:00") && showsLocalTime(345); }));
+
+    CHECK(tap(60, 100) && contains(client, "Remove"));
+    CHECK(tap(50, 193));
+    CHECK(waitFor([&] {
+        return !contains(client, "UTC+01:00") && contains(client, "+ Add") && showsLocalTime(345);
+    }));
     return 0;
 }
 static int gestures() {
