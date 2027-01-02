@@ -9,7 +9,7 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
-- Update the simulator to IgniteSDK `4aa499d`. Use Settings → Formats on the virtual watch to change the clock, date order and first weekday. Events keeps long titles inside the agenda rows.
+- Update the simulator to IgniteSDK `3a8b669`. Use Settings → Formats on the virtual watch to change the clock, date order and first weekday. Events keeps long titles inside the agenda rows and preserves open drafts when the format changes. Swipe down on the watch face to switch to Economy or return to Balanced.
 - Align the simulator with Spark on IgniteSDK `b22ca85` for the five power profiles and their factory screens.
 - Use IgniteSDK `746ad0a` for the simulator. Failed package replacements preserve partial data and rollback targets. A failed watch face change returns to the prior screen. The Spark launcher ignores taps on the scroll indicator and uses a package ID for an unreadable name.
 - Use IgniteSDK `c9ff0ab` in the simulator. Apps restores its position after returning from a screen. Lua watch face previews keep the time and UTC offset together. Dragging off the delete button cancels deletion in Events.
