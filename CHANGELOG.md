@@ -77,6 +77,7 @@ The first 0.4.0 preview uses IgniteSDK `10d3408` for Spark simulation and keeps 
 
 ### Fixed
 
+- Ask before quitting Flare with unsaved Studio layout changes, including when using Quit from the macOS Dock. A failed save keeps the draft open.
 - Stop before transferring World Clock v3 or other packages that require touch bounds when the watch lacks support. Ignite Hub prompts you to update the firmware and sends only the bytes it validated.
 - Install World Clock v3 over either v2 preview to retain saved offsets. World Clock v3 keeps a saved offset when a drag leaves Remove and returns before the next frame. A direct tap still removes the offset.
 - Keep host scheduling pauses from faulting background services during offline simulator checks on systems with a precise thread CPU clock.

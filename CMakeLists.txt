@@ -50,7 +50,7 @@ set(FLINT_APP_SOURCES
     src/services/BackgroundAgent.cpp src/services/BackgroundAgent.h
     src/localization/Localization.cpp src/localization/Localization.h
 )
-qt_add_executable(flint_flare src/main.cpp ${FLINT_APP_SOURCES})
+qt_add_executable(flint_flare src/main.cpp src/FlareApplication.h ${FLINT_APP_SOURCES})
 target_include_directories(flint_flare PRIVATE src)
 target_link_libraries(flint_flare PRIVATE flint_platform Qt6::Quick Qt6::QuickControls2 Qt6::SerialPort Qt6::Bluetooth Qt6::Widgets)
 target_compile_definitions(flint_flare PRIVATE FLINT_FLARE_VERSION="${PROJECT_VERSION}")
@@ -237,10 +237,12 @@ if(BUILD_TESTING AND FLINT_ENABLE_LUA)
 endif()
 
 if(BUILD_TESTING)
-    qt_add_executable(studio_canvas_tests tests/studio_canvas.cpp ${STUDIO_SOURCES}
+    qt_add_executable(studio_canvas_tests tests/studio_canvas.cpp tests/studio_quit.cpp
+        src/FlareApplication.h ${STUDIO_SOURCES}
+        src/services/BackgroundAgent.cpp src/services/BackgroundAgent.h
         src/localization/Localization.cpp src/localization/Localization.h)
     target_include_directories(studio_canvas_tests PRIVATE src)
-    target_link_libraries(studio_canvas_tests PRIVATE Flint::Platform Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+    target_link_libraries(studio_canvas_tests PRIVATE Qt6::Widgets Flint::Platform Qt6::Quick Qt6::QuickControls2 Qt6::Test)
     target_compile_definitions(studio_canvas_tests PRIVATE HELLO_PROJECT="${FLINT_PLATFORM_DIR}/examples/hello-world/project.json")
     qt_add_resources(studio_canvas_tests canvas_compiler PREFIX "/sdk" BASE "${FLINT_PLATFORM_DIR}/tools" FILES ${FLINT_COMPILER_SOURCES})
     qt_add_resources(studio_canvas_tests canvas_bridge PREFIX "/" FILES tools/studio_draft.py ${FLINT_TRANSLATIONS})
@@ -248,7 +250,11 @@ if(BUILD_TESTING)
     qt_add_resources(studio_canvas_tests canvas_fonts PREFIX "/fonts" BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts" FILES ${FLINT_FONTS})
     qt_add_resources(studio_canvas_tests canvas_icons PREFIX "/icons" BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons" FILES ${FLINT_ICONS})
     add_test(NAME studio_canvas COMMAND studio_canvas_tests)
-    set_tests_properties(studio_canvas PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 35)
+    foreach(scenario IN ITEMS save discard clean inflight)
+        add_test(NAME studio_quit_${scenario} COMMAND studio_canvas_tests --quit ${scenario})
+    endforeach()
+    set_tests_properties(studio_canvas studio_quit_save studio_quit_discard studio_quit_clean studio_quit_inflight PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 35)
 
     qt_add_executable(studio_resource_tests tests/studio_resources.cpp
         ${STUDIO_SOURCES})

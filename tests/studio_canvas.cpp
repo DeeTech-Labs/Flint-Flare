@@ -27,7 +27,11 @@ static QQuickItem *findItem(QQuickItem *root, const QString &name) {
     return nullptr;
 }
 
+int testStudioQuit(int argc, char **argv);
+
 int main(int argc, char **argv) {
+    if (argc == 3 && QByteArrayView(argv[1]) == "--quit")
+        return testStudioQuit(argc, argv);
     QGuiApplication app(argc, argv);
     QTemporaryDir dir;
     QSettings::setDefaultFormat(QSettings::IniFormat);
