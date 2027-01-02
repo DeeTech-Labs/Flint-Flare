@@ -17,6 +17,16 @@
         }                                                                                          \
     } while (false)
 struct PlatformClientTestAccess {
+    static void logStartFailure(const PlatformClient &client, const BackgroundServices &background,
+        const QVariantMap &row) {
+        qWarning() << "First service dispatch failed:"
+                   << "busy" << background.busy() << "updating" << background.updating()
+                   << "pendingMethod" << (client.pending_ ? int(client.pending_->frame.method) : -1)
+                   << "queued" << client.queue_.size() << "state" << row.value("state") << "reason"
+                   << row.value("reason") << "error" << row.value("error") << "callbacks"
+                   << row.value("callbacks") << "maxCallbackUs" << row.value("maxCallbackUs")
+                   << "message" << background.message();
+    }
     static void metadataError(PlatformClient &client) {
         CHECK(client.pending_ && client.pending_->frame.method == flint::Method::services);
         const auto frame = client.pending_->frame;
@@ -119,7 +129,7 @@ int main(int argc, char **argv) {
             row.value("callbacks").toULongLong() > 0;
     });
     if (!started)
-        qWarning() << "First service dispatch:" << service(background) << background.message();
+        PlatformClientTestAccess::logStartFailure(client, background, service(background));
     CHECK(started);
     int modelResets = 0;
     QObject::connect(
