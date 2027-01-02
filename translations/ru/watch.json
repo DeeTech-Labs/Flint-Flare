@@ -42,6 +42,7 @@
             "Checking the watch offset…": "Проверка смещения на часах…",
             "Retry": "Повторить",
             "Syncing UTC…": "Синхронизация UTC…",
+            "Time set manually on the watch": "Время задано вручную на часах",
             "UTC synchronized": "Время UTC синхронизировано",
             "Sync UTC separately from the time zone.": "Время UTC синхронизируется отдельно от часового пояса."
         },

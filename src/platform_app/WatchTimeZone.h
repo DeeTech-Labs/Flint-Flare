@@ -34,6 +34,7 @@ public:
     Q_INVOKABLE QString normalizedOffset(const QString &text) const;
     Q_INVOKABLE void applyManual(const QString &text);
     Q_INVOKABLE void refresh();
+    Q_INVOKABLE void refreshHistory();
 
 signals:
     void changed();
@@ -45,7 +46,7 @@ private:
     QTimer timer_;
     QString lastSync_, timeSource_;
     uint64_t session_{}, historyRequest_{};
-    bool follow_{}, busy_{};
+    bool follow_{}, busy_{}, historyDeferred_{};
     std::optional<int> computer_, confirmed_;
     flint::Error failure_{flint::Error::ok};
     std::optional<int> sample() const;

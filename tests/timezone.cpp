@@ -130,6 +130,15 @@ private slots:
         QCOMPARE(zone.lastSync(), "11/14/2023 06:43:20 PM UTC-03:30");
         QVERIFY(update(history("4102444800", "companion", "0", "12", "ymd")));
         QCOMPARE(zone.lastSync(), "2100-01-01 12:00:00 AM UTC+00:00");
+        zone.refreshHistory();
+        QVERIFY(zone.timeSource().isEmpty());
+        QVERIFY(Access::reply(
+            client, settings_get, flint::Error::ok, history("1700000000", "manual")));
+        QCOMPARE(zone.timeSource(), "manual");
+        QCOMPARE(zone.lastSync(), "15.11.2023 03:58:20 UTC+05:45");
+        QVERIFY(update(history("0", "manual")));
+        QCOMPARE(zone.timeSource(), "manual");
+        QVERIFY(zone.lastSync().isEmpty());
         QVERIFY(update(history("0", "unset")));
         QCOMPARE(zone.timeSource(), "unset");
         QVERIFY(zone.lastSync().isEmpty());
@@ -151,6 +160,27 @@ private slots:
         }
         QVERIFY(update(history("1700000000", "rtc", "999")));
         QVERIFY(zone.lastSync().isEmpty() && !zone.error().isEmpty());
+    }
+    void returnDuringOffsetRead() {
+        using enum flint::Method;
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        WatchTimeZone zone(&client);
+        client.startSimulator();
+        QTRY_VERIFY(!zone.busy() && Access::idle(client));
+        zone.refresh();
+        zone.refreshHistory();
+        QVERIFY(Access::reply(client, settings_get, flint::Error::ok,
+            history("1700000000", "companion")));
+        QVERIFY(zone.timeSource().isEmpty());
+        QTRY_VERIFY(Access::pending(client, settings_get));
+        QVERIFY(Access::reply(client, settings_get, flint::Error::ok,
+            history("1700000000", "manual")));
+        QCOMPARE(zone.timeSource(), "manual");
+        QCOMPARE(zone.lastSync(), "15.11.2023 03:58:20 UTC+05:45");
+        zone.refreshHistory();
+        QVERIFY(Access::reply(client, settings_get, flint::Error::io_error, {}));
+        QVERIFY(zone.lastSync().isEmpty() && zone.timeSource().isEmpty());
     }
     void historyConfirmationAndSession() {
         using enum flint::Method;

@@ -435,6 +435,7 @@ void PlatformClient::startSimulatorNow(bool scenario) {
         {4, bit(Channel::temperature), 5000, 5000, 60000, 15000, 10, true, TemperatureKind::die},
         virtualValues_[3]);
     simulationOffset_ = 0;
+    settingsInputPending_ = false;
     flint::Platform p;
     p.sensors = sensorSimulation_.get();
     virtualBrightness_ = 0;
@@ -981,9 +982,14 @@ void PlatformClient::tickSimulation() {
         return;
     // A launcher action can remove a package without a request from Ignite Hub.
     const auto catalog = core_->packages().revision();
+    const bool settingsInput = settingsInputPending_;
+    settingsInputPending_ = false;
     const bool dirty = core_->tick();
+
     if (core_->packages().revision() != catalog)
         emit simulationCatalogChanged();
+    if (settingsInput && dirty && core_)
+        emit simulationSettingsInput();
     if (dirty && core_)
         emit simulationSceneChanged();
     drainSimulationEvents();
@@ -1009,8 +1015,13 @@ flint::Error PlatformClient::simulatorInput(flint::InputEvent event) {
     if (!core_ || !connected_)
         return flint::Error::not_supported;
     const auto error = core_->postInput(event);
-    if (error == flint::Error::ok)
+    if (error == flint::Error::ok) {
+        // Read settings after Core handles a release, never on animation frames.
+        if (event.kind == flint::InputKind::touch_up &&
+            core_->runtime().manifest().id == "system.settings")
+            settingsInputPending_ = true;
         scheduleSimulation();
+    }
     return error;
 }
 void PlatformClient::discardCompanionSamples() {

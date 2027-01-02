@@ -15,6 +15,8 @@ set(USB_TEST_QML
     ../qml/components/MetalSurface.qml
     ../qml/features/settings/WatchControls.qml
     ../qml/features/settings/PowerProfileCard.qml
+    ../qml/components/HeroAtmosphere.qml
+    ../qml/features/device/DeviceHero.qml
     ../qml/features/device/ConnectionCard.qml)
 foreach(qml_file IN LISTS USB_TEST_QML)
     get_filename_component(qml_name "${qml_file}" NAME)

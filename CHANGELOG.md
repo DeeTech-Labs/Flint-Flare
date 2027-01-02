@@ -35,6 +35,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - Require SDK development contract `0x20261115` and FLM3 packages with component-local budgets, permissions, capabilities and Lua sections. See [background services](docs/en/background-services.md).
 
 ### Added
+- Set the simulated watch’s local date and time in Settings → Date & time. Flare shows when the watch uses manually set time and keeps the last confirmed computer sync separate.
 - Ignite Hub explains when a package such as Notes requires a UTF-8 text feature missing from the watch firmware. It stops before sending the package and recommends a firmware update.
 - Read internal heap, PSRAM and USB counters from the watch on demand in Diagnostics. Partial snapshots and missing counters have distinct labels. The source stays visible during reads and errors. Screen readers announce the group and units for each value.
 - Move layers on static Ignite Studio screens using a pixel canvas or X/Y fields. Undo and redo moves, zoom, toggle an 8 px grid and save coordinate changes after recompilation and an external file check. Saving includes valid coordinates still in focus. Undo and redo cancel a drag, and a focus ring marks the keyboard target.

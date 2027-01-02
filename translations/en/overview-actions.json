@@ -13,6 +13,7 @@
             "Syncing…": "Syncing…",
             "Synchronizing time…": "Synchronizing time…",
             "Time sync failed: %1": "Time sync failed: %1",
+            "Time set manually on the watch": "Time set manually on the watch",
             "Time synchronized": "Time synchronized"
         },
         "FaceGalleryPage": {

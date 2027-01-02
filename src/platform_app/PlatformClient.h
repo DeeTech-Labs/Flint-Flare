@@ -166,6 +166,7 @@ signals:
     void disconnected();
     void failure(const QString &message);
     void simulationSceneChanged();
+    void simulationSettingsInput();
     void simulationCatalogChanged();
     void companionState(qulonglong generation, int state, int intervalMs);
 
@@ -240,6 +241,7 @@ private:
     std::unique_ptr<flint::sensors::Simulation> sensorSimulation_;
     std::array<std::array<flint::sensors::Vector3, 6>, 4> virtualValues_{};
     uint64_t simulationOffset_{};
+    bool settingsInputPending_{};
     unsigned virtualBrightness_{};
     bool virtualMuted_{}, virtualLowEnergy_{};
     std::unique_ptr<flint::Core> core_;

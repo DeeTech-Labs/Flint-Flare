@@ -42,6 +42,7 @@
             "Checking the watch offset…": "Checking the watch offset…",
             "Retry": "Retry",
             "Syncing UTC…": "Syncing UTC…",
+            "Time set manually on the watch": "Time set manually on the watch",
             "UTC synchronized": "UTC synchronized",
             "Sync UTC separately from the time zone.": "Sync UTC separately from the time zone."
         },

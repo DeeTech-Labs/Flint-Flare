@@ -6,6 +6,7 @@ import Flint.Flare
 Rectangle {
     id: hero
     required property var session
+    required property string timeSource
     required property var presentation
     property bool frameVisible: true
     readonly property bool narrow: width < 740
@@ -102,8 +103,11 @@ Rectangle {
         }
         Label {
             objectName: "timeSyncFeedback"
-            visible: hero.session.connected && (hero.session.timeSyncBusy || hero.session.timeSynced || hero.session.timeSyncError.length > 0)
-            text: hero.session.timeSyncBusy ? qsTr("Synchronizing time…") : hero.session.timeSyncError.length > 0 ? qsTr("Time sync failed: %1").arg(hero.session.timeSyncError) : hero.session.timeSynced ? qsTr("Time synchronized") : ""
+            visible: hero.session.connected && text.length > 0
+            text: hero.session.timeSyncBusy ? qsTr("Synchronizing time…")
+                : hero.session.timeSyncError.length > 0 ? qsTr("Time sync failed: %1").arg(hero.session.timeSyncError)
+                : hero.timeSource === "manual" ? qsTr("Time set manually on the watch")
+                : hero.session.timeSynced && hero.timeSource === "companion" ? qsTr("Time synchronized") : ""
             textFormat: Text.PlainText
             font.pixelSize: 13
             color: hero.session.timeSyncError.length > 0 ? Theme.error : Theme.heroText

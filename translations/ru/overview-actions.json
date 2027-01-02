@@ -13,6 +13,7 @@
             "Syncing…": "Синхронизация…",
             "Synchronizing time…": "Синхронизация времени…",
             "Time sync failed: %1": "Не удалось синхронизировать время: %1",
+            "Time set manually on the watch": "Время задано вручную на часах",
             "Time synchronized": "Время синхронизировано"
         },
         "FaceGalleryPage": {

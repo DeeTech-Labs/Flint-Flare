@@ -14,6 +14,8 @@ TestCase {
         id: watch
         signal disconnected()
         property bool connected: true
+        property bool simulated: true
+        property var info: ({ profile: "flint_spark" })
         property bool timeSyncBusy: false
         property string timeSyncError: ""
         property bool timeSynced: false
@@ -26,12 +28,27 @@ TestCase {
         property string lastSync: ""
         property int reads: 0
         function refresh() { ++reads }
+        function refreshHistory() {
+            ++reads
+            timeSource = ""
+        }
         function normalizedOffset(value) { return value }
     }
 
     Component {
         id: controls
         WatchControls { session: watch; zone: watch }
+    }
+
+    Component {
+        id: overview
+        DeviceHero {
+            session: watch
+            presentation: watch
+            frameVisible: false
+            timeSource: watch.timeSource
+            height: implicitHeight
+        }
     }
 
     function test_history_data() {
@@ -57,6 +74,27 @@ TestCase {
         tryVerify(() => history.width > 0 && warning.width > 0)
         verify(history.contentWidth <= history.width && warning.contentWidth <= warning.width)
         verify(history.y + history.height <= warning.y)
+        const hero = createTemporaryObject(overview, test, { width: data.width })
+        verify(hero)
+        const summary = findChild(hero, "timeSyncFeedback")
+        const feedback = findChild(card, "utcFeedback")
+        watch.timeSynced = true
+        watch.timeSource = "companion"
+        compare(feedback.text, "UTC synchronized")
+        compare(summary.text, "Time synchronized")
+        card.pageActive = false
+        compare(watch.reads, reads + 1)
+        card.pageActive = true
+        compare(watch.reads, reads + 2)
+        verify(feedback.text !== "UTC synchronized")
+        verify(!summary.visible)
+        watch.timeSource = "manual"
+        compare(feedback.text, "Time set manually on the watch")
+        compare(summary.text, feedback.text)
+        tryVerify(() => summary.visible && summary.width > 0 && summary.contentWidth <= summary.width)
+        compare(history.text, "Last confirmed sync: " + watch.lastSync)
+        verify(!warning.visible)
+        watch.timeSynced = false
         watch.timeSource = "rtc"
         verify(!warning.visible)
         watch.lastSync = ""

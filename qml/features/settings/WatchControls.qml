@@ -8,7 +8,16 @@ AppCard {
     id: card
     required property var session
     required property var zone
-    Component.onCompleted: card.zone.refresh()
+    property bool pageActive: true
+    property bool initialized: false
+    Component.onCompleted: {
+        initialized = true
+        if (pageActive) {
+            if (zone.busy) zone.refreshHistory()
+            else zone.refresh()
+        }
+    }
+    onPageActiveChanged: if (initialized && pageActive) zone.refreshHistory()
     Dialog {
         id: recovery
         parent: Overlay.overlay
@@ -144,8 +153,12 @@ AppCard {
             }
             Caption {
                 Layout.fillWidth: true
+                objectName: "utcFeedback"
                 text: card.session.timeSyncBusy ? qsTr("Syncing UTC…")
-                    : card.session.timeSyncError || (card.session.timeSynced ? qsTr("UTC synchronized") : qsTr("Sync UTC separately from the time zone."))
+                    : card.session.timeSyncError ? card.session.timeSyncError
+                    : card.zone.timeSource === "manual" ? qsTr("Time set manually on the watch")
+                    : card.session.timeSynced && card.zone.timeSource === "companion"
+                        ? qsTr("UTC synchronized") : qsTr("Sync UTC separately from the time zone.")
                 color: card.session.timeSyncError ? Theme.error : Theme.muted
             }
         }

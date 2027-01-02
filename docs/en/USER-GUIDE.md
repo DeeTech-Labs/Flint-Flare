@@ -177,6 +177,10 @@ Tap a row to open a section or change a setting.
   24-hour clock, date order and first day of the week. **Date** shows an example.
   **Last sync** shows the date of the last successful sync using the selected
   offset and date format. A dash means the date is unknown.
+  Choose **Set manually**, tap a field and adjust it with **−** or **+**.
+  Review the local date, time and UTC offset with the whole watch screen in view.
+  Confirm to set seconds to zero, or swipe right to go back without saving.
+  If the clock was unset, check the draft date before confirming.
 - **Power** offers five profiles. An arrow marks the active one.
 - **Bluetooth** shows **Unavailable** in the simulator.
 - **Language** switches between English and Russian when you tap the bottom row.
@@ -270,6 +274,8 @@ Open **Diagnostics → Sensors**, select a source and click **Start diagnostics*
 ### Time and time zone
 
 Open My watch → Watch settings → Time and time zone to compare the computer’s current offset with the last offset confirmed by the watch.
+
+After a manual change, return to Overview or reopen watch settings to read the time source. **Time set manually on the watch** leaves the previous sync date intact. The next computer sync replaces the manual time.
 
 **Last confirmed sync** shows the record from the connected watch using its current UTC offset, date order and 12- or 24-hour format. Changing the offset displays the same instant in the new local time. Flare reads the history on connection, when opening watch settings and after confirmation. The restored-time warning clears when the watch accepts UTC from the computer. While a real-time clock (RTC) write is pending or if it fails, the previous sync date stays visible. Missing or invalid history appears as unknown. If the watch restored a saved time, its clock may be behind. Select **Sync time**.
 
