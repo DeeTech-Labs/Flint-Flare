@@ -18,6 +18,7 @@
 #include <QQuickView>
 #include <QTest>
 #include <QTemporaryDir>
+#include <QTime>
 #include <QTimer>
 #include <QWheelEvent>
 #include <cstdio>
@@ -102,6 +103,74 @@ static bool matchesRenderer(PlatformClient &client, const QImage &actual) {
         }
     return actual == expected;
 }
+static int worldClock() {
+    PlatformClient client;
+    client.setAutoSyncTime(false);
+    IgniteHub hub(&client);
+    Preview preview(&client);
+    client.startScenarioSimulator();
+    CHECK(waitFor(
+        [&] { return client.packageBudgetKnown() && !hub.busy() && !hub.packages().isEmpty(); }));
+    preview.setActive(true);
+    hub.install(QUrl::fromLocalFile(QStringLiteral(FLINT_WORLD_CLOCK_PACKAGE)));
+    CHECK(waitFor([&] {
+        for (const auto &package : hub.packages())
+            if (package.toMap().value("id") == "flint.world-clock")
+                return !hub.busy() && hub.progress() == 1;
+        return false;
+    }));
+    hub.openComponent("flint.world-clock", "main");
+    auto *core = client.simulator();
+    CHECK(waitFor([&] {
+        return !hub.busy() && core->runtime().manifest().id == "flint.world-clock" &&
+            contains(client, "Time not set") && contains(client, "--:--") &&
+            matchesRenderer(client, preview.image());
+    }));
+    const auto generation = core->runtime().generation();
+    const auto showsLocalTime = [&](int minutes) {
+        const auto local = QTime(0, 0).addSecs(int(core->now() % 86400) + minutes * 60);
+        return core->runtime().generation() == generation && contains(client, "World Clock") &&
+            contains(client, local.toString("HH:mm").toStdString()) &&
+            matchesRenderer(client, preview.image());
+    };
+    client.syncTime();
+    CHECK(waitFor([&] { return client.timeSynced() && showsLocalTime(180); }));
+    flint::Writer setting;
+    setting.text("utc_offset");
+    setting.text("345");
+    bool confirmed = false;
+    client.request(flint::Method::settings_set, setting.data,
+        [&](auto error, auto data) { confirmed = error == flint::Error::ok && data.empty(); });
+    CHECK(waitFor([&] { return confirmed && showsLocalTime(345); }));
+    const auto tap = [&](int x, int y) {
+        return preview.sendTouch("down", x, y) && preview.sendTouch("up", x, y) &&
+            client.advanceSimulation(50);
+    };
+    CHECK(tap(60, 100) && contains(client, "UTC+00:00"));
+    CHECK(tap(100, 130) && contains(client, "UTC+01:00"));
+    CHECK(tap(200, 190));
+    CHECK(waitFor([&] { return contains(client, "UTC+01:00") && showsLocalTime(345); }));
+
+    // Let the storage write interval expire so it cannot mask an accidental removal.
+    CHECK(client.advanceSimulation(1000));
+    CHECK(tap(60, 100) && contains(client, "Remove"));
+    // Leave Remove by one pixel and return before the simulator processes the contact.
+    CHECK(preview.sendTouch("down", 50, 193));
+    CHECK(preview.sendTouch("move", 136, 193));
+    CHECK(preview.sendTouch("move", 50, 193));
+    CHECK(preview.sendTouch("up", 50, 193));
+    CHECK(client.advanceSimulation(50));
+    CHECK(contains(client, "Remove") && contains(client, "UTC+01:00"));
+    CHECK(tap(30, 27));
+    CHECK(waitFor([&] { return contains(client, "UTC+01:00") && showsLocalTime(345); }));
+
+    CHECK(tap(60, 100) && contains(client, "Remove"));
+    CHECK(tap(50, 193));
+    CHECK(waitFor([&] {
+        return !contains(client, "UTC+01:00") && contains(client, "+ Add") && showsLocalTime(345);
+    }));
+    return 0;
+}
 static int gestures() {
     PlatformClient client;
     Preview preview(&client);
@@ -161,6 +230,33 @@ static int gestures() {
         contains(client, "Use Economy") && !contains(client, "max 40%"));
     // Core lowers a new cap immediately but rate-limits upward changes to once a second.
     CHECK(client.advanceSimulation(1000) && client.virtualBrightness() == initialBrightness);
+    // Swipe outside the brightness slider. Lock must consume touches until release.
+    down(220, 190);
+    move(80, 190);
+    up(80, 190);
+    CHECK(client.advanceSimulation(50) && contains(client, "Flashlight"));
+    CHECK(waitFor([&] { return matchesRenderer(client, preview.image()); }));
+    tap(70, 135);
+    CHECK(client.advanceSimulation(50));
+    CHECK(waitFor([&] {
+        return preview.image().pixel(140, 120) == qRgb(255, 255, 255) &&
+            matchesRenderer(client, preview.image());
+    }));
+    tap(140, 120);
+    CHECK(client.advanceSimulation(50) && contains(client, "Flashlight"));
+    tap(200, 135);
+    CHECK(client.advanceSimulation(50) && contains(client, "Touch locked"));
+    tap(140, 180);
+    CHECK(client.advanceSimulation(50) && contains(client, "Touch locked"));
+    down(140, 180);
+    CHECK(client.advanceSimulation(2000) && contains(client, "Release"));
+    CHECK(waitFor([&] { return matchesRenderer(client, preview.image()); }));
+    up(140, 180);
+    CHECK(client.advanceSimulation(50) && contains(client, "Flashlight"));
+    down(80, 190);
+    move(220, 190);
+    up(220, 190);
+    CHECK(client.advanceSimulation(50) && contains(client, "Use Economy"));
     down(140, 180);
     move(140, 90);
     up(140, 90);
@@ -280,7 +376,8 @@ static int clockRoles() {
         "system.watchfaces"};
     QSet<QString> internal = {"system.boot/main", "system.operations/main", "system.status/main",
         "system.status/pairing", "system.status/quick", "system.status/alarm",
-        "system.calendar/day", "system.calendar/edit", "system.calendar/keys"};
+        "system.status/tools", "system.status/light", "system.status/lock", "system.calendar/day",
+        "system.calendar/edit", "system.calendar/keys"};
     const auto before = client.diagnostics().value("requests");
     for (const auto &entry : hub.packages()) {
         const auto package = entry.toMap();
@@ -344,7 +441,9 @@ static int clockRoles() {
             visibleItem(gallery.rootObject(), "packageCard-system.status");
     }));
     CHECK(!open("system.calendar/day") && !open("system.calendar/edit") &&
-        !open("system.calendar/keys") && !open("system.status/pairing"));
+        !open("system.calendar/keys") && !open("system.status/pairing") &&
+        !open("system.status/tools") && !open("system.status/light") &&
+        !open("system.status/lock"));
     const auto requests = client.diagnostics().value("requests");
     for (const auto &name : {"app", "preview", "missing"})
         hub.setRole(1, id, name);
@@ -374,6 +473,7 @@ int main(int argc, char **argv) {
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, preferences.path());
     CHECK(gestures() == 0);
+    CHECK(worldClock() == 0);
     CHECK(clockRoles() == 0);
     {
         PlatformClient remote;
