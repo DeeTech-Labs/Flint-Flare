@@ -33,6 +33,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - Require SDK development contract `0x20261115` and FLM3 packages with component-local budgets, permissions, capabilities and Lua sections. See [background services](docs/en/background-services.md).
 
 ### Added
+- Measure successful Preview frames on this computer. Expand Metrics in My watch or Diagnostics for scene preparation, rasterization, command count, changed pixels and the rate between the last two frames.
 - Show the connected watch’s safe mode in Overview and Ignite Hub, with steps to remove an app and restart normally. Keep service details and permission changes available while blocking unsupported service controls.
 - Preview Spark flashlight brightness controls from `system.status` v8 and live language and power mode changes in Device Info. Ignite Hub asks for a firmware update before transferring packages that require unavailable preference notifications.
 - Update the simulator to IgniteSDK `6513317`. Swipe left below the brightness slider to try the flashlight and touch lock. Install World Clock through Ignite Hub to compare local time with three saved UTC offsets. The open list follows watch time and offset changes.
