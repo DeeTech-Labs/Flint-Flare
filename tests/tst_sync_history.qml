@@ -56,6 +56,9 @@ TestCase {
     }
 
     function test_history(data) {
+        watch.timeSyncError = ""
+        watch.timeSynced = false
+        watch.timeSyncBusy = false
         watch.timeSource = "unset"
         watch.lastSync = ""
         const reads = watch.reads
@@ -95,7 +98,21 @@ TestCase {
         compare(history.text, "Last confirmed sync: " + watch.lastSync)
         verify(!warning.visible)
         watch.timeSynced = false
+        watch.timeSyncError = "RTC unconfirmed"
+        const both = "Time set manually on the watch\nLast sync attempt — RTC unconfirmed"
+        compare(feedback.text, both)
+        compare(summary.text, both)
+        compare(feedback.Accessible.name, both)
+        compare(summary.Accessible.name, both)
+        tryVerify(() => feedback.contentWidth <= feedback.width && summary.contentWidth <= summary.width)
+        compare(history.text, "Last confirmed sync: " + watch.lastSync)
+        watch.timeSyncBusy = true
+        verify(!feedback.text.includes("RTC") && !summary.text.includes("RTC"))
+        watch.timeSyncBusy = false
         watch.timeSource = "rtc"
+        compare(feedback.text, "Last sync attempt — RTC unconfirmed")
+        compare(summary.text, feedback.text)
+        watch.timeSyncError = ""
         verify(!warning.visible)
         watch.lastSync = ""
         watch.timeSource = ""

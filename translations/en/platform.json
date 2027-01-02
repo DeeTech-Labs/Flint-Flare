@@ -122,7 +122,7 @@
             "UTC was not sent because the watch offset was not confirmed.": "UTC was not sent because the watch offset was not confirmed.",
             "Time synchronization confirmation timed out": "Time synchronization confirmation timed out",
             "Invalid time status response": "Invalid time status response",
-            "Core time updated, but RTC write failed: %1": "Core time updated, but RTC write failed: %1",
+            "Time updated. RTC write unconfirmed (%1)": "Time updated. RTC write unconfirmed (%1)",
             "State conflict": "State conflict",
             "Done": "Done",
             "Invalid request": "Invalid request",

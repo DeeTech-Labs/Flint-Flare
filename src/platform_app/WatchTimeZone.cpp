@@ -116,8 +116,9 @@ WatchTimeZone::WatchTimeZone(PlatformClient *client, std::function<QDateTime()> 
     connect(client_, &PlatformClient::timeSyncChanged, this, [this] {
         if (!client_->timeSynced())
             return;
-        // Refresh the watch record without restarting offset negotiation or clearing its errors.
-        read({}, true);
+        // A completed sync confirms the operation, but the watch may already have
+        // switched to manual time. Wait for a fresh source, even during an offset check.
+        refreshHistory();
         checkComputer();
     });
     connect(client_, &PlatformClient::disconnected, this, [this] {

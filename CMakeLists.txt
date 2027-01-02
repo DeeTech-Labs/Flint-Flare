@@ -10,7 +10,7 @@ endif()
 if(NOT FLINT_PLATFORM_CONTRACTS MATCHES "DeviceProfile[ \t]*=[ \t]*\"flint_spark\"[ \t]*;")
     message(FATAL_ERROR "Flare requires the flint_spark SDK device profile. Update the platform submodule or your FLINT_PLATFORM_DIR checkout.")
 endif()
-project(FlintFlare VERSION 0.3.0 LANGUAGES CXX)
+project(FlintFlare VERSION 0.4.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -226,11 +226,12 @@ if(BUILD_TESTING AND FLINT_ENABLE_LUA)
         BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons" FILES ${FLINT_ICONS})
     qt_add_resources(preview_input_tests preview_fonts PREFIX "/fonts"
         BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts" FILES ${FLINT_FONTS})
-    foreach(suite IN ITEMS metrics navigation applications hub application_api)
+    foreach(suite IN ITEMS metrics navigation world_clock device_info notes hub application_api)
         add_test(NAME preview_${suite} COMMAND preview_input_tests --suite ${suite})
     endforeach()
     add_test(NAME preview_diagnostics COMMAND preview_input_tests --suite diagnostics --simulator-only)
-    set_tests_properties(preview_metrics preview_navigation preview_applications preview_hub
+    set_tests_properties(preview_metrics preview_navigation preview_world_clock preview_device_info
+        preview_notes preview_hub
         preview_diagnostics preview_application_api PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 15)
 endif()

@@ -151,15 +151,13 @@ AppCard {
                 available: card.session.connected
                 onClicked: card.session.syncTime()
             }
-            Caption {
-                Layout.fillWidth: true
+            TimeSyncFeedback {
                 objectName: "utcFeedback"
-                text: card.session.timeSyncBusy ? qsTr("Syncing UTC…")
-                    : card.session.timeSyncError ? card.session.timeSyncError
-                    : card.zone.timeSource === "manual" ? qsTr("Time set manually on the watch")
-                    : card.session.timeSynced && card.zone.timeSource === "companion"
-                        ? qsTr("UTC synchronized") : qsTr("Sync UTC separately from the time zone.")
-                color: card.session.timeSyncError ? Theme.error : Theme.muted
+                session: card.session
+                timeSource: card.zone.timeSource
+                busyText: qsTr("Syncing UTC…")
+                syncedText: qsTr("UTC synchronized")
+                idleText: qsTr("Sync UTC separately from the time zone.")
             }
         }
         Caption {

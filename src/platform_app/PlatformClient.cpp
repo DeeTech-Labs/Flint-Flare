@@ -952,7 +952,7 @@ void PlatformClient::pollTimeStatus(uint64_t generation, uint64_t operation) {
                     [this, generation, operation] { pollTimeStatus(generation, operation); });
             } else if (state == 3) {
                 completeTimeSync(false,
-                    tr("Core time updated, but RTC write failed: %1")
+                    tr("Time updated. RTC write unconfirmed (%1)")
                         .arg(platformError(flint::Error(reason))));
             } else {
                 completeTimeSync(true);

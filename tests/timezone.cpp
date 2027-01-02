@@ -201,6 +201,7 @@ private slots:
         Access::pollStatus(client);
         QVERIFY(Access::reply(client, time_status, flint::Error::ok, status(2)));
         QVERIFY(client.timeSynced());
+        QVERIFY(zone.timeSource().isEmpty());
         QCOMPARE(zone.lastSync(), previous);
         QVERIFY(Access::reply(
             client, settings_get, flint::Error::ok, history("1800000000", "companion")));
@@ -227,6 +228,43 @@ private slots:
         QCOMPARE(zone.timeSource(), newSource);
         QVERIFY(zone.lastSync().isEmpty());
     }
+    void sourceAfterConfirmedSync() {
+        using enum flint::Method;
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        WatchTimeZone zone(&client);
+        client.startSimulator();
+        QTRY_VERIFY(!zone.busy() && Access::idle(client));
+        client.syncTime();
+        QVERIFY(Access::step(client, time_set));
+        QCOMPARE(zone.timeSource(), "companion");
+        QVERIFY(Access::reply(client, time_status, flint::Error::ok, status(2)));
+        QVERIFY(client.timeSynced() && zone.timeSource().isEmpty());
+        // A manual edit after time_status keeps the confirmed sync record.
+        QVERIFY(Access::reply(
+            client, settings_get, flint::Error::ok, history("1800000000", "manual")));
+        QCOMPARE(zone.timeSource(), "manual");
+        const auto previous = zone.lastSync();
+        QVERIFY(!previous.isEmpty());
+        QTRY_VERIFY(Access::idle(client));
+
+        client.syncTime();
+        QVERIFY(Access::step(client, time_set));
+        zone.refresh();
+        QVERIFY(zone.busy());
+        QVERIFY(Access::reply(client, time_status, flint::Error::ok, status(2)));
+        QVERIFY(client.timeSynced() && zone.busy() && zone.timeSource().isEmpty());
+        QCOMPARE(zone.lastSync(), previous);
+        // Finish the offset check before reading the source. Its error must survive.
+        QVERIFY(Access::reply(client, settings_get, flint::Error::io_error));
+        QVERIFY(!zone.busy() && !zone.error().isEmpty());
+        QCOMPARE(zone.lastSync(), previous);
+        QVERIFY(Access::step(client, info));
+        QVERIFY(Access::reply(client, settings_get, flint::Error::io_error));
+        QVERIFY(client.timeSynced() && client.timeSyncError().isEmpty());
+        QVERIFY(zone.timeSource().isEmpty() && zone.lastSync().isEmpty());
+        QVERIFY(!zone.error().isEmpty());
+    }
     void checkpointAfterRtcFailure() {
         using enum flint::Method;
         PlatformClient client;
@@ -250,7 +288,10 @@ private slots:
         QCOMPARE(zone.lastSync(), previous);
         Access::pollStatus(client);
         QVERIFY(Access::reply(client, time_status, flint::Error::ok, status(3)));
-        QVERIFY(!client.timeSynced() && !client.timeSyncError().isEmpty());
+        QVERIFY(!client.timeSynced());
+        QCOMPARE(client.timeSyncError(),
+            QStringLiteral("Time updated. RTC write unconfirmed (%1)")
+                .arg(platformError(flint::Error::io_error)));
         QCOMPARE(zone.timeSource(), "companion");
         QCOMPARE(zone.lastSync(), previous);
     }

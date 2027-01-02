@@ -46,7 +46,7 @@ runtime и authorizer; remote Preview показывает execution устро�
 | --- | --- |
 | QML/layout/localization | desktop_offline, captures wide/narrow, оба языка и accessibility labels |
 | RPC/session/time | companion_sessions; malformed/truncated/timeout/disconnect/old generation |
-| Preview/input | preview_metrics, preview_navigation, preview_applications, preview_hub, preview_application_api; focus/cancel, switching/stale release |
+| Preview/input | preview_metrics, preview_navigation, preview_world_clock, preview_device_info, preview_notes, preview_hub, preview_application_api, preview_diagnostics; focus/cancel, switching/stale release |
 | Studio/resources | studio_icon_resources и SDK compiler/resource tests; PATH Python/Pillow |
 | Sensors | sensor_sessions и SDK sensor_core/broker/tooling, explicit close/disconnect |
 | Services | background_service_sessions/background_service_ui и SDK background_core/service_isolation |

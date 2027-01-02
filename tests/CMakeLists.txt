@@ -12,6 +12,7 @@ set(USB_TEST_QML
     ../qml/components/AppSwitch.qml
     ../qml/components/AppTextField.qml
     ../qml/components/Caption.qml
+    ../qml/components/TimeSyncFeedback.qml
     ../qml/components/MetalSurface.qml
     ../qml/features/settings/WatchControls.qml
     ../qml/features/settings/PowerProfileCard.qml

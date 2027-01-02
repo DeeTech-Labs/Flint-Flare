@@ -8,10 +8,12 @@ Application versions in `CMakeLists.txt` aim to follow
 
 ## [Unreleased]
 
+The second 0.4.0 preview uses IgniteSDK `6581725` for Spark simulation and keeps Companion protocol 1.
+
 ### Changed
 - In the simulator’s Settings → Display → Brightness, use − and + in automatic mode to adjust the fallback level separately from manual brightness. Spark applies the profile limit while sensor readings are unavailable and resumes automatic adjustment when they return.
 - Hold a row in the simulated Apps list to inspect a package. Touch controls require the whole watch screen to be in view. Removal requires a separate confirmation after the full package ID has been displayed. Ignite Hub refreshes on changes to the simulated catalog and hides internal launcher actions.
-- Preview Spark Settings v11 and Status v9 in the simulator. Display → Brightness shows the confirmed level, profile limit, saved manual value and automatic brightness state. Open Display, Date & time or Power from the main list. Tap Language to switch languages and swipe right to go back. Bluetooth shows Unavailable in the simulator.
+- Preview Spark Settings v12 and Status v11 in the simulator. Display → Brightness shows the confirmed level, profile limit, saved manual value and automatic brightness state. Open Display, Date & time or Power from the main list. Tap Language to switch languages and swipe right to go back. Bluetooth shows Unavailable in the simulator.
 - Use the same Countdown v2 factory package as Spark. Updating individual time fields reduces Lua allocations during a countdown.
 - Update the simulator to IgniteSDK `3a8b669`. Events keeps long titles inside the agenda rows and preserves open drafts when the format changes. Swipe down on the watch face to switch to Economy or return to Balanced.
 - Align the simulator with Spark on IgniteSDK `b22ca85` for the five power profiles and their factory screens.
@@ -75,9 +77,10 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+- Keep the manual time source visible alongside the last sync error. Wait for the watch to report its source before showing synchronized time and distinguish an unconfirmed RTC write from a rejected time update.
 
 - Stop before transferring World Clock v3 or other packages that require touch bounds when the watch lacks support. Ignite Hub prompts you to update the firmware and sends only the bytes it validated.
-- Install World Clock v3 over either v2 preview to retain saved offsets. World Clock v3 keeps a saved offset when a drag leaves Remove and returns before the next frame. A direct tap still removes the offset.
+- Install World Clock v4 over v2 or v3 to retain saved offsets and recognize manually set time. World Clock keeps a saved offset when a drag leaves Remove and returns before the next frame. A direct tap still removes the offset.
 - Keep host scheduling pauses from faulting background services during offline simulator checks on systems with a precise thread CPU clock.
 - Fail the desktop smoke test if the Spark simulator omits the expected power profile before applying a change or during readback.
 - Link the English and Russian architecture and Companion guides directly to IgniteSDK so the references work on GitHub.

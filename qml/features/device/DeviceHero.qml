@@ -101,20 +101,15 @@ Rectangle {
                 onClicked: hero.syncRequested()
             }
         }
-        Label {
+        TimeSyncFeedback {
             objectName: "timeSyncFeedback"
             visible: hero.session.connected && text.length > 0
-            text: hero.session.timeSyncBusy ? qsTr("Synchronizing time…")
-                : hero.session.timeSyncError.length > 0 ? qsTr("Time sync failed: %1").arg(hero.session.timeSyncError)
-                : hero.timeSource === "manual" ? qsTr("Time set manually on the watch")
-                : hero.session.timeSynced && hero.timeSource === "companion" ? qsTr("Time synchronized") : ""
-            textFormat: Text.PlainText
+            session: hero.session
+            timeSource: hero.timeSource
+            busyText: qsTr("Synchronizing time…")
+            syncedText: qsTr("Time synchronized")
+            normalColor: Theme.heroText
             font.pixelSize: 13
-            color: hero.session.timeSyncError.length > 0 ? Theme.error : Theme.heroText
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
         }
     }
 }
