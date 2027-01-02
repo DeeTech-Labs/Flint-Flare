@@ -123,6 +123,7 @@ public:
     }
     flint::Error simulatorInput(flint::InputEvent event);
     Q_INVOKABLE void startSimulator();
+    void startScenarioSimulator();
     int virtualBrightness() const {
         return core_ ? int(virtualBrightness_) : -1;
     }
@@ -250,7 +251,7 @@ private:
     void drainSimulationEvents();
     void resetConnection(std::function<void()> afterClose = {});
     void finishDisconnect(std::optional<QString> error = std::nullopt);
-    void startSimulatorNow();
+    void startSimulatorNow(bool scenario);
     void openUsb(const QString &port);
     void openBle(const QString &address);
 };

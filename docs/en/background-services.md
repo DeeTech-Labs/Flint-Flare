@@ -10,7 +10,7 @@ Closing the panel or disconnecting Flare stops monitoring and sends no service-s
 
 ## Simulator
 
-Select **Connection → Start simulator**. The local simulator uses the same SDK Core. Its explicit virtual policy allows two service slots, a 128 KiB background reservation limit and a 512 KiB virtual admission-availability budget. These are simulator configuration values, not measurements or hardware RAM guarantees. Dispatch wall-time accounting uses the real monotonic clock. The **Simulate low energy** switch changes only simulator policy; it does not represent a physical battery.
+Select **Connection → Start simulator**. The local simulator uses the same SDK Core. Its explicit virtual policy allows two service slots, a 128 KiB background reservation limit and a 512 KiB virtual admission-availability budget. These are simulator configuration values, not measurements or hardware RAM guarantees. Interactive simulator runs measure elapsed time using the monotonic clock. The **Simulate low energy** switch changes only simulator policy; it does not represent a physical battery.
 
 The SDK example `examples/thermometer-service/project.json` contains independent foreground `main` and background `worker` components, separate Lua sections and shared source includes. Install the generated package in Ignite Hub. On the **Permissions** tab, grant temperature and humidity access. On the package card, click **Manage service worker**, grant execution permission and start the service. Return to Ignite Hub and click **Open main** to read the shared values. Service metadata never exports those values. Automatic start is off by default. Grant the separate permission and enable the switch to turn it on. Disconnecting the simulator deletes the session data.
 
@@ -26,5 +26,7 @@ ctest --test-dir build/background-services --output-on-failure -C Debug
 ```
 
 Use the normal Qt/compiler environment; relocated SDK tests also need the intended generator/compiler in the environment. `background_service_sessions` exercises actual package installation, explicit grants, foreground/service independence, hidden monitoring, low-energy/manual pause, automatic-start flags and execution revocation through Core. Physical resource admission, battery policy, USB/BLE unplug behavior, reboot/power interruption and GUI layout need separate device/manual verification. No latency, power or RAM savings are claimed.
+
+Offline service tests and `--smoke` use the SDK scenario clock. On hosts where the thread CPU clock has a resolution of 1 µs or finer, callback and native-call budgets charge only time spent executing on that thread. The SDK uses elapsed time when that clock is unavailable, including on Windows. Service timers still use the simulator’s monotonic clock.
 
 An existing CMake cache that points at a sibling SDK must be reconfigured with `-DFLINT_PLATFORM_DIR=<Flare checkout>/platform` before validating the pinned consumer.

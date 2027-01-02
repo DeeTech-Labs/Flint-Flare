@@ -63,6 +63,7 @@ Application versions in `CMakeLists.txt` aim to follow
 
 ### Fixed
 
+- Keep host scheduling pauses from faulting background services during offline simulator checks on systems with a precise thread CPU clock.
 - Fail the desktop smoke test if the Spark simulator omits the expected power profile before applying a change or during readback.
 - Link the English and Russian architecture and Companion guides directly to IgniteSDK so the references work on GitHub.
 - Match the Russian and English guides to the simulator, sensor and background service controls in Flare.
