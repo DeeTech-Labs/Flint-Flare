@@ -9,19 +9,20 @@
 #include <algorithm>
 #include <vector>
 
+#include <QAccessible>
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
-#include <QSet>
-#include <QSettings>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQmlIncubator>
 #include <QQuickItem>
 #include <QQuickView>
-#include <QTest>
+#include <QSet>
+#include <QSettings>
 #include <QTemporaryDir>
+#include <QTest>
 #include <QTime>
 #include <QTimer>
 #include <QWheelEvent>
@@ -565,6 +566,7 @@ static int deviceSnapshot() {
     client.setAutoSyncTime(false);
     DeviceDiagnostics diagnostics(&client);
     Localization localization;
+    localization.setLanguage("en");
     QQuickView view;
     view.engine()->rootContext()->setContextProperty("localization", &localization);
     view.setInitialProperties({{"session", QVariant::fromValue(&client)},
@@ -577,6 +579,11 @@ static int deviceSnapshot() {
     CHECK(QTest::qWaitForWindowExposed(&view));
     auto *card = view.rootObject();
     const auto find = [&](const QString &name) { return visibleItem(card, name); };
+    const auto label = [&](const QString &name) {
+        auto *item = find(name);
+        return item ? item->property("text").toString() : QString{};
+    };
+    CHECK(label("snapshotStatus") == "Connect a watch to read its counters.");
     auto *button = find("snapshotRefresh");
     CHECK(button && !button->isEnabled());
     const auto requests = [&] { return client.diagnostics().value("requests").toULongLong(); };
@@ -593,7 +600,8 @@ static int deviceSnapshot() {
     bool sawBusy = false;
     const auto observer = QObject::connect(&diagnostics, &DeviceDiagnostics::changed, &view, [&] {
         if (diagnostics.busy()) {
-            sawBusy = !button->isEnabled();
+            sawBusy =
+                !button->isEnabled() && label("snapshotStatus") == "Simulator · Reading snapshot…";
             diagnostics.refresh();
         }
     });
@@ -605,6 +613,7 @@ static int deviceSnapshot() {
     CHECK(waitFor([&] { return !diagnostics.busy(); }));
     CHECK(!diagnostics.failed() && diagnostics.snapshot().size() == 1);
     CHECK(!find("counter-usb_rx_bytes"));
+    CHECK(label("snapshotStatus") == "Simulator · No hardware counters reported.");
 
     using Rows = std::vector<std::pair<std::string, std::string>>;
     const auto encode = [](const Rows &rows) {
@@ -630,16 +639,17 @@ static int deviceSnapshot() {
     CHECK(respond(encode(rows)));
     CHECK(!diagnostics.failed() && diagnostics.snapshot().size() == 10);
     CHECK(!find("partialSnapshot"));
-    const auto label = [&](const QString &name) {
-        auto *item = find(name);
-        return item ? item->property("text").toString() : QString{};
-    };
     localization.setLanguage("en");
     view.engine()->retranslate();
     CHECK(waitFor([&] { return label("counter-usb_disconnects") == "Not reported"; }));
     rows.back().second = "1";
     CHECK(respond(encode(rows)));
     CHECK(find("partialSnapshot"));
+    const auto accessible = [&](const QString &field) {
+        auto *item = find("counter-" + field);
+        auto *interface = item ? QAccessible::queryAccessibleInterface(item) : nullptr;
+        return interface ? interface->text(QAccessible::Name) : QString{};
+    };
     const auto published = requests();
     for (const auto &language : {QStringLiteral("ru"), QStringLiteral("en")}) {
         localization.setLanguage(language);
@@ -654,6 +664,17 @@ static int deviceSnapshot() {
                     label("counter-usb_disconnects") ==
                     (language == "ru" ? "Нет в частичном снимке" : "Missing from partial snapshot");
             }));
+            const bool ru = language == "ru";
+            CHECK(accessible("internal_free_bytes") ==
+                (ru ? "ОЗУ на чипе (байты), Свободно, 0" : "On-chip RAM (bytes), Free, 0"));
+            CHECK(accessible("psram_free_bytes") ==
+                (ru ? "PSRAM (байты), Свободно, 4194304" : "PSRAM (bytes), Free, 4194304"));
+            CHECK(accessible("usb_rx_bytes") ==
+                (ru ? "USB, Принято (байты), 18446744073709551615"
+                    : "USB, Received (bytes), 18446744073709551615"));
+            CHECK(accessible("usb_tx_errors") ==
+                (ru ? "USB, Ошибки передачи, 0" : "USB, Transmission errors, 0"));
+            CHECK(label("snapshotStatus").startsWith(ru ? "Симулятор · " : "Simulator · "));
             CHECK(label("counter-internal_free_bytes") == "0");
             CHECK(label("counter-usb_rx_bytes") == "18446744073709551615");
             for (const auto &field : {"usb_disconnects", "usb_rx_bytes", "psram_largest_bytes"}) {
@@ -671,6 +692,12 @@ static int deviceSnapshot() {
     CHECK(respond({}, flint::Error::permission_denied));
     CHECK(diagnostics.failed() && diagnostics.snapshot().isEmpty());
     CHECK(!find("counter-usb_rx_bytes") && !find("partialSnapshot"));
+    CHECK(label("snapshotStatus") ==
+        "Simulator · Snapshot failed. " + platformError(flint::Error::permission_denied));
+    localization.setLanguage("ru");
+    view.engine()->retranslate();
+    CHECK(label("snapshotStatus") ==
+        "Симулятор · Ошибка получения снимка. " + platformError(flint::Error::permission_denied));
     const auto rejected = [&](const flint::Bytes &bytes) {
         return respond(bytes) && diagnostics.failed() && diagnostics.snapshot().isEmpty();
     };
@@ -708,6 +735,11 @@ static int deviceSnapshot() {
     CHECK(diagnostics.snapshot().value("usb_tx_bytes").toString() == "23");
     client.disconnectDevice();
     CHECK(diagnostics.snapshot().isEmpty());
+    CHECK(label("snapshotStatus") == "Подключите часы для чтения счётчиков.");
+    PlatformClientTestAccess::markRemote(client);
+    emit client.changed();
+    CHECK(label("snapshotStatus").startsWith("Часы · "));
+    client.disconnectDevice();
     return 0;
 }
 

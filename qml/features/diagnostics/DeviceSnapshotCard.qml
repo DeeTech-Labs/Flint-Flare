@@ -14,6 +14,7 @@ AppCard {
     implicitHeight: content.implicitHeight + topPadding + bottomPadding
 
     component Counter: ColumnLayout {
+        required property string group
         required property string field
         required property string title
         Layout.fillWidth: true
@@ -32,7 +33,7 @@ AppCard {
             color: card.sample[parent.field] === undefined ? Theme.muted : Theme.text
             text: card.sample[parent.field] ?? (card.sample.truncated
                 ? qsTr("Missing from partial snapshot") : qsTr("Not reported"))
-            Accessible.name: parent.title + " " + text
+            Accessible.name: parent.group + ", " + parent.title + ", " + text
         }
     }
 
@@ -66,14 +67,14 @@ AppCard {
             text: {
                 const language = localization.language
                 if (!card.session.connected) return qsTr("Connect a watch to read its counters.")
-                if (card.diagnostics.busy) return qsTr("Reading snapshot…")
-                if (card.diagnostics.failed) return qsTr("Snapshot failed. %1").arg(card.diagnostics.errorText())
-                if (card.session.simulated) {
-                    if (!card.ready) return qsTr("Simulator. Read the available counters on demand.")
-                    return card.hasCounters ? qsTr("Simulator snapshot.") : qsTr("The simulator reported no hardware counters.")
-                }
-                if (!card.ready) return qsTr("Read the watch counters on demand.")
-                return qsTr("Watch snapshot. Read again to update.")
+                const source = card.session.simulated ? qsTr("Simulator") : qsTr("Watch")
+                if (card.diagnostics.busy) return qsTr("%1 · Reading snapshot…").arg(source)
+                if (card.diagnostics.failed)
+                    return qsTr("%1 · Snapshot failed. %2").arg(source).arg(card.diagnostics.errorText())
+                if (!card.ready) return qsTr("%1 · Read counters on demand.").arg(source)
+                if (!card.hasCounters && !card.sample.truncated)
+                    return qsTr("%1 · No hardware counters reported.").arg(source)
+                return qsTr("%1 · Read again to update.").arg(source)
             }
         }
         Caption {
@@ -82,14 +83,9 @@ AppCard {
             Layout.fillWidth: true
             text: qsTr("Partial snapshot. Some fields may be missing.")
         }
-        Caption {
-            visible: card.ready && !card.hasCounters && !card.session.simulated && !card.sample.truncated
-            Layout.fillWidth: true
-            text: qsTr("The watch reported no memory or USB counters.")
-        }
         Repeater {
             model: card.hasCounters ? [
-                { title: qsTr("Internal heap (bytes)"), prefix: "internal" },
+                { title: qsTr("On-chip RAM (bytes)"), prefix: "internal" },
                 { title: qsTr("PSRAM (bytes)"), prefix: "psram" }
             ] : []
             delegate: ColumnLayout {
@@ -106,13 +102,14 @@ AppCard {
                     columns: content.width >= 560 ? 3 : 1
                     columnSpacing: 14
                     rowSpacing: 8
-                    Counter { field: memory.modelData.prefix + "_free_bytes"; title: qsTr("Free") }
-                    Counter { field: memory.modelData.prefix + "_largest_bytes"; title: qsTr("Largest free block") }
-                    Counter { field: memory.modelData.prefix + "_minimum_bytes"; title: qsTr("Minimum free") }
+                    Counter { group: memory.modelData.title; field: memory.modelData.prefix + "_free_bytes"; title: qsTr("Free") }
+                    Counter { group: memory.modelData.title; field: memory.modelData.prefix + "_largest_bytes"; title: qsTr("Largest free block") }
+                    Counter { group: memory.modelData.title; field: memory.modelData.prefix + "_minimum_bytes"; title: qsTr("Minimum free") }
                 }
             }
         }
         Label {
+            id: usbTitle
             visible: card.hasCounters
             text: qsTr("USB")
             font.weight: Font.DemiBold
@@ -124,10 +121,10 @@ AppCard {
             columns: content.width >= 420 ? 2 : 1
             columnSpacing: 14
             rowSpacing: 8
-            Counter { field: "usb_rx_bytes"; title: qsTr("Received (bytes)") }
-            Counter { field: "usb_tx_bytes"; title: qsTr("Sent (bytes)") }
-            Counter { field: "usb_tx_errors"; title: qsTr("Transmission errors") }
-            Counter { field: "usb_disconnects"; title: qsTr("Disconnects") }
+            Counter { group: usbTitle.text; field: "usb_rx_bytes"; title: qsTr("Received (bytes)") }
+            Counter { group: usbTitle.text; field: "usb_tx_bytes"; title: qsTr("Sent (bytes)") }
+            Counter { group: usbTitle.text; field: "usb_tx_errors"; title: qsTr("Transmission errors") }
+            Counter { group: usbTitle.text; field: "usb_disconnects"; title: qsTr("Disconnects") }
         }
     }
 }

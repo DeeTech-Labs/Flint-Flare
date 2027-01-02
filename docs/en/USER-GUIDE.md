@@ -221,7 +221,7 @@ Disconnecting the simulator removes its virtual device and temporary storage. St
 
 Open **Diagnostics → Memory and USB** and select **Read snapshot**. Flare asks the watch for its counters once. Select the button again to update them. A new request, an error or a disconnect clears the previous snapshot.
 
-For the internal heap and PSRAM, the snapshot shows free bytes, the largest free block and the recorded minimum free bytes. USB counters cover bytes received and sent, transmission errors and disconnects on the watch, even when you read them over Bluetooth.
+For on-chip RAM and PSRAM, the snapshot shows free bytes, the largest free block and the recorded minimum free bytes. USB counters cover bytes received and sent, transmission errors and disconnects on the watch, even when you read them over Bluetooth.
 
 Zero is a reported value. “Not reported” means the field was absent from a complete reply. A partial snapshot shows only the fields received. The simulator indicates when hardware counters are unavailable.
 
