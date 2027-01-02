@@ -70,11 +70,14 @@ to return to the first page, then swipe up to close quick settings.
 
 ### World Clock in the simulator
 
-World Clock v2 requires the watch to track touches that cross a button edge
+World Clock v3 requires the watch to track touches that cross a button edge
 (`CapTouchBounds`). This lets you cancel **Remove** by dragging off the button,
 even if you return before releasing. If the watch does not report this capability,
 Ignite Hub stops before sending the package. Update the watch firmware, reconnect
 and try again.
+
+If you have v2, install v3 over it to keep your saved offsets. Uninstalling
+World Clock deletes them.
 
 In Ignite Hub, select **Install Ignite** and open the built
 `world-clock/sample.ignit` package from the IgniteSDK examples. From a Flare
