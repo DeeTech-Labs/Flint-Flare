@@ -9,7 +9,7 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
-- Preview Spark Settings v10 in the simulator. Open Display, Date & time or Power from the main list. Tap Language to switch languages and swipe right to go back. Bluetooth shows Unavailable in the simulator.
+- Preview Spark Settings v11 and Status v9 in the simulator. Display → Brightness shows the confirmed level, profile limit, saved manual value and automatic brightness state. Open Display, Date & time or Power from the main list. Tap Language to switch languages and swipe right to go back. Bluetooth shows Unavailable in the simulator.
 - Use the same Countdown v2 factory package as Spark. Updating individual time fields reduces Lua allocations during a countdown.
 - Update the simulator to IgniteSDK `3a8b669`. Events keeps long titles inside the agenda rows and preserves open drafts when the format changes. Swipe down on the watch face to switch to Economy or return to Balanced.
 - Align the simulator with Spark on IgniteSDK `b22ca85` for the five power profiles and their factory screens.

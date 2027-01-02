@@ -130,6 +130,18 @@ Tap a row to open a section or change a setting.
 - **Display** lets you change the screen timeout, seconds and animations.
   **Paused by profile** means your power profile temporarily disables animations
   even when you have enabled them.
+
+  In **Display → Brightness**, **Current** shows the confirmed brightness
+  of the virtual screen. Tap **−** or **+** to change manual brightness by
+  five percentage points within 5–100%. The value is saved once on release.
+  If you choose 90%, Economy limits the current level to 40% and keeps your
+  manual setting at 90%.
+
+  Turn on **Auto brightness** to use the ambient light sensor. The manual
+  controls become inactive. If readings stop, the watch uses the fallback
+  level until a fresh sample arrives. Without a sensor, you can still turn
+  off a previously enabled automatic mode. Swipe right to return to **Display**.
+
 - **Date & time** has **−** and **+** buttons to adjust the UTC offset in
   15-minute steps from −12:00 to +14:00. Tap the rows below to select a 12- or
   24-hour clock, date order and first day of the week. **Date** shows an example.

@@ -41,13 +41,15 @@ struct PlatformClientTestAccess {
     static void markRemote(PlatformClient &client) {
         client.connected_ = true;
     }
-    static bool reboot(PlatformClient &client, bool safeMode) {
+    static bool reboot(PlatformClient &client, bool safeMode, bool withSensors = true) {
         auto platform = client.core_->platform();
         auto storage = std::move(client.simulation_);
         client.disconnectDevice();
         client.simulation_ = std::move(storage);
         const auto root = client.simulation_->path();
         platform.safe_mode = safeMode;
+        if (!withSensors)
+            platform.sensors = nullptr;
         platform.power_on = true;
         client.core_ = std::make_unique<flint::Core>(
             (root + "/packages").toStdString(), (root + "/factory").toStdString(), platform);
@@ -258,7 +260,7 @@ static int settingsNavigation() {
     auto *core = client.simulator();
     CHECK(waitFor([&] {
         return !hub.busy() && core->runtime().manifest().id == "system.settings" &&
-            core->runtime().manifest().version == 10 && core->runtime().component().id == "main";
+            core->runtime().manifest().version == 11 && core->runtime().component().id == "main";
     }));
     auto generation = core->runtime().generation();
     const auto frame = [&](std::string_view label) {
@@ -289,11 +291,34 @@ static int settingsNavigation() {
     CHECK(tap(140, 128) && frame("12/31/2026"));
     CHECK(tap(140, 178) && frame("Week starts Sunday"));
     CHECK(back() && frame("Display"));
+    CHECK(tap(140, 30) && frame("Brightness"));
+    CHECK(tap(100, 40) && frame("Current 100%") && client.virtualBrightness() == 100);
+    CHECK(preview.sendTouch("down", 50, 190) && client.advanceSimulation(1100));
+    CHECK(client.virtualBrightness() == 100 && !contains(client, "95%"));
+    CHECK(preview.sendTouch("up", 50, 190) && client.advanceSimulation(50));
+    CHECK(
+        client.advanceSimulation(1000) && frame("Current 95%") && client.virtualBrightness() == 95);
+    CHECK(tap(230, 190) && client.advanceSimulation(1000) && frame("Current 100%") &&
+        client.virtualBrightness() == 100);
+    CHECK(tap(50, 190) && client.advanceSimulation(1000) && frame("Current 95%"));
+    CHECK(tap(140, 95) && client.advanceSimulation(1000) && frame("Automatic"));
+    CHECK(tap(50, 190) && frame("Automatic") && contains(client, "95%"));
+    CHECK(client.setVirtualSensorAvailable(2, false) && client.advanceSimulation(1500) &&
+        frame("Fallback"));
+    CHECK(client.setVirtualSensorAvailable(2, true) && client.advanceSimulation(1500) &&
+        frame("Automatic"));
+    CHECK(tap(140, 95) && frame("Manual brightness") && contains(client, "Off"));
+    CHECK(back() && frame("Screen timeout"));
+    CHECK(back() && frame("Power"));
     CHECK(tap(140, 120) && frame("Economy") && contains(client, "Watch only"));
     CHECK(tap(140, 120) && client.virtualBrightness() == 40);
     CHECK(back() && frame("Display"));
     CHECK(tap(140, 30) && frame("Paused by profile") && contains(client, "Seconds") &&
         contains(client, "Screen timeout"));
+    CHECK(tap(100, 40) && frame("Current 40%") && contains(client, "Profile max 40%") &&
+        contains(client, "95%") && client.virtualBrightness() == 40);
+    CHECK(tap(50, 190) && frame("90%") && client.virtualBrightness() == 40);
+    CHECK(back() && frame("Paused by profile"));
     CHECK(back() && frame("Language"));
     // The local language action relaunches Settings with the selected factory locale.
     CHECK(tap(140, 210) && core->runtime().generation() != generation);
@@ -308,6 +333,25 @@ static int settingsNavigation() {
         return core->runtime().manifest().id == "system.clock" &&
             matchesRenderer(client, preview.image());
     }));
+    hub.openComponent("system.settings", "main");
+    CHECK(waitFor([&] { return !hub.busy() && contains(client, "Экран"); }));
+    generation = core->runtime().generation();
+    CHECK(tap(140, 30) && frame("Яркость"));
+    CHECK(tap(100, 40) && frame("Сейчас 40%") && contains(client, "90%"));
+    CHECK(tap(140, 95) && frame("Вкл"));
+
+    // Boot the same store without an ALS. Auto may be disabled but cannot be enabled again.
+    CHECK(PlatformClientTestAccess::reboot(client, false, false));
+    CHECK(waitFor([&] { return client.packageBudgetKnown() && !hub.packages().isEmpty(); }));
+    core = client.simulator();
+    hub.openComponent("system.settings", "main");
+    CHECK(waitFor([&] { return !hub.busy() && contains(client, "Экран"); }));
+    generation = core->runtime().generation();
+    CHECK(tap(140, 30) && frame("Яркость"));
+    CHECK(tap(100, 40) && frame("Резерв") && contains(client, "Вкл"));
+    CHECK(tap(140, 95) && frame("Нет") && contains(client, "90%"));
+    CHECK(tap(140, 95) && frame("Нет") && contains(client, "Профиль до 40%"));
+    CHECK(back() && frame("Тайм-аут экрана"));
     return 0;
 }
 
@@ -692,15 +736,16 @@ static int clockRoles() {
         "system.watchfaces"};
     QSet<QString> internal = {"system.boot/main", "system.operations/main", "system.status/main",
         "system.status/pairing", "system.status/quick", "system.status/alarm",
-        "system.status/tools", "system.status/light", "system.status/lock", "system.calendar/day",
-        "system.calendar/edit", "system.calendar/keys"};
+        "system.status/tools", "system.status/brightness", "system.status/light",
+        "system.status/lock", "system.calendar/day", "system.calendar/edit",
+        "system.calendar/keys"};
     const auto before = client.diagnostics().value("requests");
     for (const auto &entry : hub.packages()) {
         const auto package = entry.toMap();
         const auto packageId = package.value("id").toString();
         CHECK(package.value("factory").toBool() && expectedPackages.remove(packageId));
         if (packageId == "system.status")
-            CHECK(package.value("version").toInt() == 8);
+            CHECK(package.value("version").toInt() == 9);
         const auto rows = package.value("components").toList();
         CHECK(!rows.isEmpty());
         for (const auto &item : rows) {
@@ -760,8 +805,8 @@ static int clockRoles() {
     }));
     CHECK(!open("system.calendar/day") && !open("system.calendar/edit") &&
         !open("system.calendar/keys") && !open("system.status/pairing") &&
-        !open("system.status/tools") && !open("system.status/light") &&
-        !open("system.status/lock"));
+        !open("system.status/tools") && !open("system.status/brightness") &&
+        !open("system.status/light") && !open("system.status/lock"));
     const auto requests = client.diagnostics().value("requests");
     for (const auto &name : {"app", "preview", "missing"})
         hub.setRole(1, id, name);
