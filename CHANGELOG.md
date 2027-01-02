@@ -8,6 +8,8 @@ Application versions in `CMakeLists.txt` aim to follow
 
 ## [Unreleased]
 
+The first 0.4.0 preview uses IgniteSDK `10d3408` for Spark simulation and keeps Companion protocol 1.
+
 ### Changed
 - In the simulator’s Settings → Display → Brightness, use − and + in automatic mode to adjust the fallback level separately from manual brightness. Spark applies the profile limit while sensor readings are unavailable and resumes automatic adjustment when they return.
 - Hold a row in the simulated Apps list to inspect a package. Touch controls require the whole watch screen to be in view. Removal requires a separate confirmation after the full package ID has been displayed. Ignite Hub refreshes on changes to the simulated catalog and hides internal launcher actions.
