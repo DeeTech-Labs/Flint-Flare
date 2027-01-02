@@ -32,6 +32,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - Require SDK development contract `0x20261115` and FLM3 packages with component-local budgets, permissions, capabilities and Lua sections. See [background services](docs/en/background-services.md).
 
 ### Added
+- Show the last confirmed sync from the connected watch using its date order, time format and current UTC offset. Warn when the watch has restored a saved time.
 - Select and confirm the Spark power profile in My watch. Flare explains all five profiles and offers selection when the connected watch reports a supported profile.
 - Add an opt-in Linux BLE UI test for accelerated Mesa GLX with animations, private D-Bus and GUI thread timing diagnostics. See the [build guide](docs/en/BUILD.md#optional-gpu-check-on-linux).
 - Use mouse or touch gestures in the local Spark preview. Swipe to Apps, hold the watch face to open the chooser and interact with launcher rows. Button-only apps retain click input. Physical watch previews remain read-only.

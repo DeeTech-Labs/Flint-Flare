@@ -1,8 +1,10 @@
 #include "WatchTimeZone.h"
 
+#include <QMap>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QSettings>
+#include <QTimeZone>
 #include <ctime>
 
 namespace {
@@ -41,25 +43,56 @@ std::optional<int> parseManual(const QString &text) {
     return supported(minutes) ? std::optional{minutes} : std::nullopt;
 }
 
-std::optional<int> decodeOffset(const flint::Bytes &data) {
+struct TimeSettings {
+    std::optional<int> offset;
+    QString lastSync, source;
+};
+
+TimeSettings decodeSettings(const flint::Bytes &data) {
     flint::Reader reader{data};
     const auto count = reader.n(2);
     if (count > 128)
         return {};
-    std::optional<int> offset;
+    TimeSettings settings;
+    QMap<QString, QString> fields;
     for (unsigned i = 0; i < count && reader.valid; ++i) {
-        const auto key = reader.text(64), value = reader.text(192);
-        if (key != "utc_offset")
-            continue;
-        static const QRegularExpression number(QStringLiteral(R"(\A[+-]?[0-9]+\z)"));
-        const auto text = QString::fromStdString(value);
-        bool ok = false;
-        const auto minutes = text.toInt(&ok);
-        if (offset || !number.match(text).hasMatch() || !ok || !supported(minutes))
-            return {};
-        offset = minutes;
+        const auto key = QString::fromStdString(reader.text(64));
+        const auto text = QString::fromStdString(reader.text(192));
+        // A duplicated field is ambiguous. Keep other independent fields usable.
+        fields.insert(key, fields.contains(key) ? QString{} : text);
     }
-    return reader.done() ? offset : std::nullopt;
+    if (!reader.done())
+        return {};
+
+    const auto source = fields.value("time_source");
+    if (source == "rtc" || source == "companion" || source == "checkpoint" || source == "unset")
+        settings.source = source;
+    static const QRegularExpression number(QStringLiteral(R"(\A[+-]?[0-9]+\z)"));
+    const auto offset = fields.value("utc_offset");
+    bool ok = false;
+    const auto minutes = offset.toInt(&ok);
+    if (!number.match(offset).hasMatch() || !ok || !supported(minutes))
+        return settings;
+    settings.offset = minutes;
+
+    // An unavailable history must not veto a valid offset or automatic synchronization.
+    const auto hours = fields.value("hour_format");
+    const auto date = fields.value("date_format");
+    const auto epoch = fields.value("last_sync_utc");
+    const auto seconds = epoch.toLongLong();
+    if (settings.source.isEmpty() || seconds < 1700000000 || seconds > 4102444800LL ||
+        QString::number(seconds) != epoch || (hours != "12" && hours != "24") ||
+        (date != "dmy" && date != "mdy" && date != "ymd"))
+        return settings;
+
+    const auto local =
+        QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::fromSecondsAheadOfUtc(minutes * 60));
+    const QString pattern = date == "ymd" ? "yyyy-MM-dd"
+        : date == "mdy"                   ? "MM/dd/yyyy"
+                                          : "dd.MM.yyyy";
+    settings.lastSync = local.toString(pattern + (hours == "12" ? " hh:mm:ss AP" : " HH:mm:ss")) +
+        " UTC" + formatOffset(settings.offset);
+    return settings;
 }
 } // namespace
 
@@ -72,12 +105,24 @@ WatchTimeZone::WatchTimeZone(PlatformClient *client, std::function<QDateTime()> 
         timer_.start();
         refresh();
     });
+    connect(client_, &PlatformClient::utcAccepted, this, [this] {
+        // Acceptance replaces an approximate checkpoint even if the RTC later fails.
+        ++historyRequest_;
+        timeSource_ = "companion";
+        emit changed();
+    });
     connect(client_, &PlatformClient::timeSyncChanged, this, [this] {
-        if (client_->timeSynced())
-            checkComputer();
+        if (!client_->timeSynced())
+            return;
+        // Refresh the watch record without restarting offset negotiation or clearing its errors.
+        read({}, true);
+        checkComputer();
     });
     connect(client_, &PlatformClient::disconnected, this, [this] {
         timer_.stop();
+        ++session_;
+        lastSync_.clear();
+        timeSource_.clear();
         busy_ = false;
         confirmed_.reset();
         computer_.reset();
@@ -157,8 +202,9 @@ void WatchTimeZone::write(int minutes) {
     wire.text("utc_offset");
     wire.text(std::to_string(minutes));
     client_->request(flint::Method::settings_set, std::move(wire.data),
-        [guard = QPointer<WatchTimeZone>(this), minutes](auto result, auto data) {
-            if (!guard)
+        [guard = QPointer<WatchTimeZone>(this), minutes, session = session_](
+            auto result, auto data) {
+            if (!guard || session != guard->session_)
                 return;
             guard->failure_ = result == flint::Error::ok && !data.empty()
                 ? flint::Error::invalid_argument
@@ -167,13 +213,31 @@ void WatchTimeZone::write(int minutes) {
             guard->read(minutes);
         });
 }
-void WatchTimeZone::read(std::optional<int> written) {
+void WatchTimeZone::read(std::optional<int> written, bool afterSync) {
+    const auto request = ++historyRequest_;
     client_->request(flint::Method::settings_get, {},
-        [guard = QPointer<WatchTimeZone>(this), written](auto result, auto data) {
-            if (!guard)
+        [guard = QPointer<WatchTimeZone>(this), written, afterSync, request, session = session_](
+            auto result, auto data) {
+            if (!guard || session != guard->session_)
                 return;
             auto &self = *guard;
-            self.confirmed_ = result == flint::Error::ok ? decodeOffset(data) : std::nullopt;
+            // An offset operation owns its own readback, including any error from the write.
+            if (afterSync && (self.busy_ || request != self.historyRequest_))
+                return;
+            const auto settings =
+                result == flint::Error::ok ? decodeSettings(data) : TimeSettings{};
+            if (request == self.historyRequest_) {
+                self.lastSync_ = settings.lastSync;
+                self.timeSource_ = settings.source;
+            }
+            if (afterSync) {
+                // The user may have changed the offset on the watch since opening this page.
+                if (settings.offset)
+                    self.confirmed_ = settings.offset;
+                emit self.changed();
+                return;
+            }
+            self.confirmed_ = settings.offset;
             if (self.failure_ != flint::Error::ok)
                 return self.finish(self.failure_);
             if (!self.confirmed_)

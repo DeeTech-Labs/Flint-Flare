@@ -901,8 +901,11 @@ void PlatformClient::dispatchTimeSync() {
                 completeTimeSync(false,
                     error == flint::Error::ok ? tr("Invalid time status response")
                                               : platformError(error));
-            else
+            else {
+                // Core now uses companion time. RTC persistence still needs time_status.
+                emit utcAccepted();
                 pollTimeStatus(generation, operation);
+            }
         },
         operation);
 }

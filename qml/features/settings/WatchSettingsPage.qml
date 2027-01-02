@@ -232,7 +232,10 @@ AppPage {
                 Layout.fillWidth: true
                 active: page.settingsExpanded
                 visible: active
-                sourceComponent: WatchControls { session: page.session }
+                sourceComponent: WatchControls {
+                    session: page.session
+                    zone: watchTimeZone
+                }
             }
         }
     }

@@ -156,6 +156,7 @@ signals:
     void portsChanged();
     void refreshingPortsChanged();
     void timeSyncChanged();
+    void utcAccepted();
     void ready();
     void infoReady();
     void disconnected();

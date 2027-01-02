@@ -21,6 +21,10 @@
             "Turn Bluetooth back on in Settings on Spark or reconnect via USB to enable it in Flare. Companion consent is separate.": "Включите Bluetooth в настройках на Spark или подключите часы по USB, чтобы включить его во Flare. Согласие Companion задаётся отдельно."
         },
         "WatchControls": {
+            "Last confirmed sync: %1": "Последняя подтверждённая синхронизация: %1",
+            "Last confirmed sync unknown": "Дата последней подтверждённой синхронизации неизвестна",
+            "The watch restored a saved time. It may be inaccurate. Sync the time again.": "Часы восстановили сохранённое время. Оно может быть неточным. Синхронизируйте время ещё раз.",
+            "The watch time is not set. Sync the time.": "Время на часах не задано. Синхронизируйте его.",
             "Restore factory components?": "Вернуть заводские компоненты?",
             "This will restore the watch’s factory components. Continue?": "Будут восстановлены заводские компоненты часов. Продолжить?",
             "Apply to watch": "Применить к часам",
