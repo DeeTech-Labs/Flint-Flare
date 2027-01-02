@@ -104,6 +104,10 @@ MetalSurface {
                 maximumTouchPoints: 1
                 property bool tracking: false
                 function send(phase, point) {
+                    if (!preview.frameInView(frame)) {
+                        cancel()
+                        return false
+                    }
                     return preview.sendTouch(phase, point.x / frame.fit, point.y / frame.fit)
                 }
                 function cancel() {

@@ -32,6 +32,7 @@ Preview::Preview(PlatformClient *client)
         timer_.stop();
         busy_ = false;
         clearResources();
+        stopTrackingFrame();
         pendingFrame_.reset();
         failedRevision_.reset();
         sample_.reset();
@@ -50,6 +51,7 @@ void Preview::refresh() {
         const auto error = core->scene(scene);
         const auto elapsed = clock_.nsecsElapsed() - start;
         busy_ = false;
+        stopTrackingFrame();
         pendingFrame_.reset();
         if (error == flint::Error::ok) {
             paint(scene, elapsed, false);
@@ -67,10 +69,31 @@ void Preview::refresh() {
     }
     refreshRemote();
 }
+bool Preview::frameInView(QQuickItem *item) const {
+    if (!item || !item->isVisible() || !item->window() || !item->window()->isExposed())
+        return false;
+    const QRectF bounds(0, 0, item->width(), item->height());
+    // ScrollView and SwipeView can clip the image even when isVisible() is true.
+    // A tap on a visible button must not approve an ID outside the viewport.
+    const auto scene = item->mapRectToScene(bounds);
+    if (scene.isEmpty() || !QRectF(QPointF(), item->window()->size()).contains(scene))
+        return false;
+    for (auto *parent = item; parent; parent = parent->parentItem()) {
+        if (parent->opacity() <= 0 ||
+            (parent->clip() && !parent->clipRect().contains(item->mapRectToItem(parent, bounds))))
+            return false;
+    }
+    return true;
+}
+void Preview::stopTrackingFrame() {
+    disconnect(frameSync_);
+    disconnect(frameSwap_);
+}
 void Preview::trackFrame(QQuickItem *item, int revision, bool ready) {
     auto *core = client_->simulator();
     if (revision != revision_ || !pollingActive_ || !core || !item)
         return;
+    stopTrackingFrame();
     if (!ready) {
         failedRevision_ = revision;
         pendingFrame_.reset();
@@ -88,29 +111,30 @@ void Preview::trackFrame(QQuickItem *item, int revision, bool ready) {
     const auto current = [this, frame = QPointer<QQuickItem>(item), window, revision] {
         return (pendingFrame_ || failedRevision_) && failedRevision_ != revision &&
             revision == revision_ && pollingActive_ && client_->simulator() &&
-            frame && frame->isVisible() && frame->width() > 0 && frame->height() > 0 && window &&
-            frame->window() == window && window->isExposed();
+            frame && window && frame->window() == window && frameInView(frame);
     };
     // A ready image may still be waiting for the scene graph. Subscribe before the
     // next sync so a swap queued for an older image cannot arm a destructive tap.
-    connect(
+    // While clipped, wait for the next natural scene update (e.g. scrolling
+    // back into view). Do not request more frames or start a polling timer.
+    frameSync_ = connect(
         window, &QQuickWindow::afterAnimating, this,
         [this, window, current] {
-            if (!current())
+            if (frameSwap_ || !current())
                 return;
-            connect(
+            frameSwap_ = connect(
                 window, &QQuickWindow::frameSwapped, this,
                 [this, current] {
                     if (!current())
                         return;
+                    stopTrackingFrame();
                     failedRevision_.reset();
                     if (pendingFrame_)
                         client_->simulator()->notifyFramePresented(*pendingFrame_);
                     pendingFrame_.reset();
                 },
                 Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
-        },
-        Qt::SingleShotConnection);
+        });
     window->update();
 }
 void Preview::refreshRemote() {
@@ -333,6 +357,7 @@ void Preview::setActive(bool active) {
     }
     if (!active) {
         setInputFocus(false);
+        stopTrackingFrame();
         pendingFrame_.reset();
         sample_.reset();
         interrupted_ = busy_;
