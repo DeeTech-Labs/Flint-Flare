@@ -32,6 +32,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - Require SDK development contract `0x20261115` and FLM3 packages with component-local budgets, permissions, capabilities and Lua sections. See [background services](docs/en/background-services.md).
 
 ### Added
+- Document the second quick settings page, touch lock and World Clock in the simulator. Preview tests cover unlocking and live time and offset updates after installing World Clock through Ignite Hub.
 - Show the last confirmed sync from the connected watch using its date order, time format and current UTC offset. Warn when the watch has restored a saved time.
 - Select and confirm the Spark power profile in My watch. Flare explains all five profiles and offers selection when the connected watch reports a supported profile.
 - Add an opt-in Linux BLE UI test for accelerated Mesa GLX with animations, private D-Bus and GUI thread timing diagnostics. See the [build guide](docs/en/BUILD.md#optional-gpu-check-on-linux).

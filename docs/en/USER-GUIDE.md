@@ -59,6 +59,33 @@ services. **Turn economy off** always selects Balanced. In Watch only, use
 **Exit** to return to Balanced or **Economy** to switch directly to Economy.
 Both buttons close the panel. The Settings gear is disabled in Watch only.
 
+With quick settings open, swipe left across the bottom row of buttons to open
+the second page. Starting on the brightness slider adjusts brightness instead.
+Select **Flashlight** for a white screen and tap the screen to return.
+
+Select **Lock touch input** to prevent accidental taps. To unlock, hold
+**Unlock** still for two seconds. When **Release** appears, release the mouse
+button or lift your finger. A short tap keeps the screen locked. Swipe right
+to return to the first page, then swipe up to close quick settings.
+
+### World Clock in the simulator
+
+In Ignite Hub, select **Install Ignite** and open the built
+`world-clock/sample.ignit` package from the IgniteSDK examples. From a Flare
+source checkout, you can also build `platform/examples/world-clock/project.json`
+in Ignite Studio. Once installation is confirmed, open **World Clock** from its
+app card. Go to **Overview → Watch screen**.
+
+The top row shows the watch’s local time. Tap **+ Add**, set a UTC offset
+in hours and minutes, then tap **Save**. You can add three fixed offsets.
+Adjust them manually for seasonal changes. The number beside an offset shows
+the day difference relative to the local watch date.
+
+If you see dashes or **Check time**, go to **My watch → Watch settings →
+Time and time zone** and select **Sync time**. The list updates after a sync
+or a change to the watch’s offset without restarting World Clock. Disconnecting
+the simulator removes its packages and data.
+
 ### Time and date formats
 
 In the simulator, swipe left on the watch face and open **Settings → Formats**.
