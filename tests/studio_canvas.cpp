@@ -1,6 +1,8 @@
 #include "localization/Localization.h"
 #include "platform_app/Studio.h"
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -28,6 +30,57 @@ static QQuickItem *findItem(QQuickItem *root, const QString &name) {
 }
 
 int testStudioQuit(int argc, char **argv);
+
+static int unicodeCanvas(const QString &project, const QString &initial) {
+    StudioCanvas canvas;
+    auto *model = &canvas;
+    // The artifact directory itself must contain characters outside Windows CP1252.
+    QTemporaryDir tools(QDir::tempPath() + QStringLiteral("/\u0427\u0430\u0441\u044b XXXXXX"));
+    CHECK(tools.isValid());
+    for (const auto *name : {"compile_ignite.py", "build_package.py", "flim.py"})
+        CHECK(QFile::copy(QStringLiteral(":/sdk/") + name, tools.filePath(name)));
+    QFile bridge(":/tools/studio_draft.py");
+    CHECK(bridge.open(QFile::ReadOnly));
+    const auto source = bridge.readAll();
+    QFile script(tools.filePath("studio_draft.py"));
+    const auto prepare = [&](const QByteArray &suffix) {
+        const auto bytes = source + suffix;
+        if (!script.open(QFile::WriteOnly) || script.write(bytes) != bytes.size())
+            return false;
+        script.close();
+        return true;
+    };
+    const auto wait = [&] { return QTest::qWaitFor([&] { return !model->busy(); }, 10000); };
+    CHECK(prepare({}));
+    model->open(project, QStringLiteral(STUDIO_PYTHON), script.fileName());
+    CHECK(wait() && model->active() && model->image() == initial);
+    const auto artifact = tools.filePath("canvas.ignit");
+    CHECK(QFileInfo(artifact).size() > 0);
+    QFile file(project);
+    CHECK(file.open(QFile::ReadOnly));
+    const auto original = file.readAll();
+    file.close();
+    model->moveLayer(143, 136);
+    // A successful compiler exit cannot authorize saving a missing or corrupt artifact.
+    const auto failedSave = [&](const QByteArray &suffix, const QString &diagnostic) {
+        if (!prepare(suffix))
+            return false;
+        model->save();
+        return wait() && model->active() && model->dirty() && model->error().contains(diagnostic) &&
+            file.open(QFile::ReadOnly) && file.readAll() == original;
+    };
+    CHECK(failedSave("\nPath(__file__).with_name('canvas.ignit').unlink()\n",
+        "Could not read the temporary Ignite package"));
+    file.close();
+    CHECK(failedSave("\nPath(__file__).with_name('canvas.ignit').write_bytes(b'broken')\n",
+        "The temporary Ignite package is invalid"));
+    file.close();
+    CHECK(prepare({}));
+    model->save();
+    CHECK(wait() && !model->dirty() && model->error().isEmpty());
+    CHECK(file.open(QFile::ReadOnly) && file.readAll().contains("\"x\": 143"));
+    return 0;
+}
 
 int main(int argc, char **argv) {
     if (argc == 3 && QByteArrayView(argv[1]) == "--quit")
@@ -61,6 +114,8 @@ int main(int argc, char **argv) {
     CHECK(model->layers().size() == 2 && model->selected() == 1);
     const auto initial = model->image();
     CHECK(initial.startsWith("data:image/png;base64,"));
+    const auto copy = dir.filePath("draft.json");
+    CHECK(QFile::copy(path, copy) && unicodeCanvas(copy, initial) == 0);
     model->select(0, 0);
     model->moveLayer(2, 3);
     CHECK(!model->dirty());
@@ -103,7 +158,8 @@ int main(int argc, char **argv) {
     themed.replace("#FFFFFF", "theme.text");
     CHECK(write(themed));
     studio.edit();
-    CHECK(wait() && !model->active() && !model->error().isEmpty() && read() == themed);
+    CHECK(wait() && !model->active() && model->error().contains("No editable screen") &&
+        read() == themed);
     auto twoPages = source;
     const auto start = source.indexOf('{', source.indexOf("components"));
     auto second = source.mid(start, source.lastIndexOf('}') - start).trimmed();

@@ -238,6 +238,8 @@ When you quit Flare, including from the macOS Dock or the system tray, Studio as
 
 The canvas accepts regular UTF-8 JSON files up to 2 MiB with unique keys. It lists static screens with literal colors, built-in fonts, text, shapes and bitmaps. Screens that depend on Lua, bindings, themes, resource images, catalog icons or external fonts require the standard build workflow. The editor never runs project Lua.
 
+The temporary folder path can include Cyrillic characters. If Studio cannot read the temporary Ignite package, check access to that folder. If the package is invalid, rebuild the project. When saving fails, the original file stays unchanged and your edits remain on the canvas.
+
 ## Services
 
 Select Manage service on the package card or open Diagnostics → Background services.
