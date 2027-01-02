@@ -61,8 +61,9 @@ In Apps, hold a row for at least 600 ms and release. The card shows the
 name, package ID, component, publisher and version. Swipe right to return
 to the same row.
 
-For a package you installed, choose **Remove package**. Wait for the
-confirmation screen and check the name and ID. **Remove** deletes the
+Scroll until the whole watch screen is visible to use touch controls.
+For a package you installed, choose **Remove package**. Check the complete
+package ID on the confirmation screen. **Remove** deletes the
 whole package, all its components and their data from the simulator.
 **Cancel** occupies the original button position. Ignite Hub refreshes
 after removal. Factory packages only show information.

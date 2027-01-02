@@ -668,8 +668,56 @@ static int gestures() {
     CHECK(client.advanceSimulation(50) && !contains(client, "Remove package?"));
     CHECK(waitFor([&] { return !PreviewTestAccess::missingImage(preview); }));
     CHECK(core->packages().locate(id, found) == flint::Error::ok);
-    CHECK(card() && shown() && button(205) && shown() && contains(client, "Remove package?"));
-    CHECK(button(151) && contains(client, "Package removed"));
+    // Clip only the top of the image through an ancestor. Both buttons stay in the
+    // window at their original coordinates, but the package ID is outside the viewport.
+    auto *viewport = view.rootObject()->findChild<QQuickItem *>("previewViewport");
+    CHECK(viewport && viewport->clip());
+    const auto clipAndSwap = [&](int top) {
+        bool swapped = false;
+        QObject guard;
+        QObject::connect(
+            &view, &QQuickWindow::afterAnimating, &guard,
+            [&] {
+                QObject::connect(
+                    &view, &QQuickWindow::frameSwapped, &guard,
+                    [&] {
+                        // Drain the presentation callback queued for this same swap.
+                        QMetaObject::invokeMethod(
+                            &guard, [&] { swapped = true; }, Qt::QueuedConnection);
+                    },
+                    Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
+            },
+            Qt::SingleShotConnection);
+        viewport->setY(top);
+        view.update();
+        return waitFor([&] { return swapped; });
+    };
+    CHECK(card() && shown());
+    const int cut = viewport->parentItem()->mapFromScene(point(115, 128)).toPoint().y();
+    CHECK(button(205) && contains(client, "Remove package?"));
+    // Clip synchronously before Qt processes the new image, then force a second swap
+    // so deferred image-status notifications also run under the clip.
+    CHECK(clipAndSwap(cut));
+    CHECK(clipAndSwap(cut + 2));
+    const auto inViewport = [&](int y) {
+        return viewport->contains(viewport->mapFromScene(point(115, y)));
+    };
+    CHECK(!inViewport(120) && inViewport(151) && inViewport(205));
+    CHECK(core->frameAcknowledgementPending());
+    CHECK(button(151) && contains(client, "Remove package?"));
+    CHECK(core->packages().locate(id, found) == flint::Error::ok);
+    CHECK(core->frameAcknowledgementPending());
+    const auto confirmation = preview.revision();
+    CHECK(clipAndSwap(0) && shown() && preview.revision() == confirmation);
+    // Scrolling after a successful swap must not leave a live Remove button
+    // while the ID is hidden. Exercise real QML input, not direct injection.
+    CHECK(clipAndSwap(cut));
+    tap(115, 151);
+    CHECK(client.advanceSimulation(50) && contains(client, "Remove package?"));
+    CHECK(core->packages().locate(id, found) == flint::Error::ok);
+    CHECK(clipAndSwap(0));
+    tap(115, 151);
+    CHECK(client.advanceSimulation(50) && contains(client, "Package removed"));
     CHECK(core->packages().locate(id, found) == flint::Error::source_unavailable);
     CHECK(shown() && button(201) && active() == "system.launcher");
     CHECK(waitFor([&] { return !listed(); }));
