@@ -205,6 +205,7 @@ if(BUILD_TESTING AND FLINT_ENABLE_LUA)
         target_compile_definitions(preview_input_tests PRIVATE FLINT_BLUEZ_DBUS)
         target_link_libraries(preview_input_tests PRIVATE Qt6::DBus)
     endif()
+    qt_add_resources(preview_input_tests preview_translations PREFIX "/" FILES ${FLINT_TRANSLATIONS})
     qt_add_resources(preview_input_tests test_factory PREFIX "/factory"
         BASE "${FLINT_FACTORY_DIR}" FILES ${FLINT_FACTORY})
     qt_add_resources(preview_input_tests preview_qml PREFIX "/qt/qml/Flint/Flare"

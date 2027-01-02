@@ -3,6 +3,7 @@
 #include "platform_app/PlatformClient.h"
 #include "platform_app/Preview.h"
 #include "platform_app/Studio.h"
+#include <algorithm>
 #include <vector>
 
 #include <QApplication>
@@ -37,6 +38,22 @@
 struct PlatformClientTestAccess {
     static void markRemote(PlatformClient &client) {
         client.connected_ = true;
+    }
+    static bool helloWithout(PlatformClient &client, uint64_t missing) {
+        if (!client.core_ || !client.pending_ ||
+            client.pending_->frame.method != flint::Method::hello)
+            return false;
+        // Negotiate with Core, changing only the advertised mask in its hello reply.
+        auto response = client.core_->process(client.pending_->frame, client.session_);
+        if (!response || response->payload.size() < 8)
+            return false;
+        flint::Writer caps;
+        caps.n(client.core_->platform().capabilities & ~missing, 8);
+        std::copy(caps.data.begin(), caps.data.end(), response->payload.end() - 8);
+        const auto wire = flint::encodeFrame(*response);
+        client.receive(QByteArray(reinterpret_cast<const char *>(wire.data()), wire.size()));
+        return client.connected() &&
+            client.capabilities() == (client.core_->platform().capabilities & ~missing);
     }
     static bool reply(PlatformClient &client, flint::Method method, flint::Error error,
         const flint::Bytes &payload = {}) {
@@ -108,11 +125,36 @@ static int worldClock() {
     client.setAutoSyncTime(false);
     IgniteHub hub(&client);
     Preview preview(&client);
+    const auto url = QUrl::fromLocalFile(QStringLiteral(FLINT_WORLD_CLOCK_PACKAGE));
+    const auto ready = [&] {
+        return client.packageBudgetKnown() && !hub.busy() && !hub.packages().isEmpty();
+    };
+    Localization localization;
+    CHECK(QCoreApplication::installTranslator(&localization));
+    for (const auto missing : {flint::CapTouchBounds, flint::CapInteractiveUi}) {
+        client.startScenarioSimulator();
+        CHECK(PlatformClientTestAccess::helloWithout(client, missing));
+        CHECK(waitFor(ready));
+        const auto requests = client.diagnostics().value("requests");
+        for (const auto &language : {QStringLiteral("ru"), QStringLiteral("en")}) {
+            localization.setLanguage(language);
+            hub.install(url);
+            CHECK(!hub.busy() && hub.progress() == 0);
+            CHECK(client.diagnostics().value("requests") == requests);
+            if (missing == flint::CapTouchBounds)
+                CHECK(hub.message().contains(
+                    language == "ru" ? "обновите прошивку" : "Update the watch firmware"));
+            else
+                CHECK(hub.message() == platformError(flint::Error::not_supported));
+        }
+    }
+    QCoreApplication::removeTranslator(&localization);
     client.startScenarioSimulator();
-    CHECK(waitFor(
-        [&] { return client.packageBudgetKnown() && !hub.busy() && !hub.packages().isEmpty(); }));
+    CHECK(waitFor(ready));
+    CHECK(client.capabilities() & flint::CapTouchBounds);
+    CHECK(hub.message().isEmpty());
     preview.setActive(true);
-    hub.install(QUrl::fromLocalFile(QStringLiteral(FLINT_WORLD_CLOCK_PACKAGE)));
+    hub.install(url);
     CHECK(waitFor([&] {
         for (const auto &package : hub.packages())
             if (package.toMap().value("id") == "flint.world-clock")
