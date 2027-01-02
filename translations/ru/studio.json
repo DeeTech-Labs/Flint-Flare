@@ -12,6 +12,8 @@
             "Python 3 is required.": "Нужен Python 3.",
             "Open a regular JSON file up to 2 MiB. Symbolic links are unsupported.": "Выберите обычный файл JSON до 2 МиБ. Символические ссылки не поддерживаются.",
             "Cannot compile the project. %1": "Не удалось собрать проект. %1",
+            "Could not read the temporary Ignite package. Check access to the temporary folder.": "Не удалось прочитать временный пакет Ignite. Проверьте доступ к временной папке.",
+            "The temporary Ignite package is invalid. Rebuild the project.": "Временный пакет Ignite повреждён. Повторите сборку проекта.",
             "No editable screen. Use Build for scripts, bindings, theme colors or external resources.": "Нет доступных для правки экранов. Для скриптов, привязок, цветов темы и внешних ресурсов используйте сборку.",
             "The file changed outside Studio. Reopen it before saving.": "Файл изменён в другой программе. Откройте его заново перед сохранением.",
             "Could not save the project. Check file permissions and external changes.": "Не удалось сохранить проект. Проверьте права записи и изменения файла в других программах."
