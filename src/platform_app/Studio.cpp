@@ -60,6 +60,7 @@ Studio::~Studio() {
 void Studio::setProject(const QUrl &project) {
     if (project_ == project || canvas_.active() || canvas_.busy())
         return;
+    canvas_.close();
     project_ = project;
     output_.clear();
     pendingOutput_.clear();
@@ -69,6 +70,7 @@ void Studio::setProject(const QUrl &project) {
 void Studio::build(const QUrl &source, const QUrl &output) {
     if (busy() || canvas_.active() || canvas_.busy())
         return;
+    canvas_.close();
     project_ = source;
     output_.clear();
     if (!source.isLocalFile() || !output.isLocalFile() ||

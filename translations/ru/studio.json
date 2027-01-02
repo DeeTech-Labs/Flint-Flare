@@ -1,0 +1,48 @@
+{
+    "contexts": {
+        "FaceStudioEditor": {
+            "Edit layout": "Изменить макет",
+            "Close canvas": "Закрыть холст"
+        },
+        "Studio": {
+            "Cannot prepare the compiler.": "Не удалось подготовить компилятор."
+        },
+        "StudioCanvas": {
+            "The compiled layout differs from the draft. The project was not saved.": "Макет после сборки отличается от черновика. Проект не сохранён.",
+            "Python 3 is required.": "Нужен Python 3.",
+            "Open a regular JSON file up to 2 MiB. Symbolic links are unsupported.": "Выберите обычный файл JSON до 2 МиБ. Символические ссылки не поддерживаются.",
+            "Cannot compile the project. %1": "Не удалось собрать проект. %1",
+            "No editable screen. Use Build for scripts, bindings, theme colors or external resources.": "Нет доступных для правки экранов. Для скриптов, привязок, цветов темы и внешних ресурсов используйте сборку.",
+            "The file changed outside Studio. Reopen it before saving.": "Файл изменён в другой программе. Откройте его заново перед сохранением.",
+            "Could not save the project. Check file permissions and external changes.": "Не удалось сохранить проект. Проверьте права записи и изменения файла в других программах."
+        },
+        "StudioBoard": {
+            "Background · locked": "Фон · закреплён",
+            "Rectangle": "Прямоугольник",
+            "Rounded rectangle": "Скруглённый прямоугольник",
+            "Line": "Линия",
+            "Text": "Текст",
+            "Bitmap": "Битовая карта",
+            "Screen": "Экран",
+            "Zoom out": "Уменьшить",
+            "Zoom in": "Увеличить",
+            "Grid on": "Сетка вкл.",
+            "Grid off": "Сетка выкл.",
+            "Undo": "Отменить",
+            "Redo": "Повторить",
+            "Save project": "Сохранить проект",
+            "Layers": "Слои",
+            "Screen layout": "Макет экрана",
+            "Position in pixels": "Координаты в пикселях",
+            "Drag a layer or use the arrow keys. Hold Shift for 8 px. Esc cancels a drag.": "Перетащите слой или двигайте его стрелками. С Shift шаг равен 8 пикселям. Esc отменяет перетаскивание.",
+            "Unsaved changes": "Есть изменения",
+            "Saved": "Сохранено"
+        },
+        "StudioLeaveDialog": {
+            "Save changes to the project?": "Сохранить изменения в проекте?",
+            "Cancel": "Отмена",
+            "Discard": "Отбросить",
+            "Save": "Сохранить"
+        }
+    }
+}

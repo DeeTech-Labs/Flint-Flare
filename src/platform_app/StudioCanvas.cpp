@@ -6,6 +6,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <algorithm>
 #include <flint/graphics/renderer.h>
 #include <flint/manifest.h>
 #include <flint/storage.h>
@@ -134,6 +135,14 @@ void StudioCanvas::finish(bool success) {
     else if (decoded.empty())
         error_ = tr("No editable screen. Use Build for scripts, bindings, theme colors or external "
                     "resources.");
+    else if (active() && !std::ranges::equal(decoded, pages_, [](const Page &a, const Page &b) {
+                 uint8_t actual[FlintRender::MaxEncoded], expected[FlintRender::MaxEncoded];
+                 const auto n = FlintRender::encode(a.scene, actual, sizeof(actual));
+                 return a.id == b.id && n &&
+                     n == FlintRender::encode(b.scene, expected, sizeof(expected)) &&
+                     std::equal(actual, actual + n, expected);
+             }))
+        error_ = tr("The compiled layout differs from the draft. The project was not saved.");
     else if (readSource(path_) != saved_)
         error_ = tr("The file changed outside Studio. Reopen it before saving.");
     else if (!active()) {

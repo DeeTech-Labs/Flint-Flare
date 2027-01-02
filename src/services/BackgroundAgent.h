@@ -18,6 +18,7 @@ public:
 signals:
     void changed();
     void showWindow();
+    void quitRequested();
 
 private:
     QMenu m_menu;

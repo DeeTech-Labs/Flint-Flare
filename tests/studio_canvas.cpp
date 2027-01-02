@@ -18,6 +18,15 @@
         }                                                                                          \
     } while (false)
 
+static QQuickItem *findItem(QQuickItem *root, const QString &name) {
+    if (root->objectName() == name && root->isVisible())
+        return root;
+    for (auto *child : root->childItems())
+        if (auto *found = findItem(child, name))
+            return found;
+    return nullptr;
+}
+
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
     QTemporaryDir dir;
@@ -86,9 +95,104 @@ int main(int argc, char **argv) {
     model->save();
     CHECK(wait() && read() == missing);
     model->close();
+    auto themed = source;
+    themed.replace("#FFFFFF", "theme.text");
+    CHECK(write(themed));
+    studio.edit();
+    CHECK(wait() && !model->active() && !model->error().isEmpty() && read() == themed);
     CHECK(write(source));
     studio.edit();
     CHECK(wait() && model->active());
-    qInfo() << "Studio document passed";
+    Localization localization;
+    localization.setLanguage("en");
+    QQuickView view;
+    view.engine()->rootContext()->setContextProperty("studio", &studio);
+    view.engine()->rootContext()->setContextProperty(
+        "client", QVariantMap{{"packageBudgetKnown", false}});
+    view.setResizeMode(QQuickView::SizeRootObjectToView);
+    view.resize(1200, 870);
+    view.setSource(QUrl("qrc:/qt/qml/Flint/Flare/FaceStudioEditor.qml"));
+    CHECK(view.status() == QQuickView::Ready);
+    view.show();
+    CHECK(QTest::qWaitForWindowExposed(&view));
+    auto *root = view.rootObject();
+    auto *panel = root->findChild<QQuickItem *>("studioPanel");
+    CHECK(panel && QTest::qWaitFor([&] { return panel->width() == 560; }));
+    const auto pos = [&](int x, int y) {
+        return panel->mapToScene(QPointF(x, y) * panel->width() / 280).toPoint();
+    };
+    const auto drag = [&](bool cancel) {
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, pos(140, 124));
+        QTest::mouseMove(&view, pos(148, 128));
+        if (cancel)
+            QTest::keyClick(&view, Qt::Key_Escape);
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, pos(148, 128));
+    };
+    model->select(0, 0);
+    drag(true);
+    CHECK(!model->dirty() && model->selected() == 1);
+    drag(false);
+    const auto x = [&] { return model->layers().at(1).toMap().value("x").toInt(); };
+    CHECK(model->dirty() && x() == 148);
+    QTest::keyClick(&view, Qt::Key_Right, Qt::ShiftModifier);
+    CHECK(x() == 156);
+    QTest::keyClick(&view, Qt::Key_Z, Qt::ControlModifier);
+    CHECK(x() == 148);
+    QTest::keyClick(&view, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+    CHECK(x() == 156);
+    QTest::keyClick(&view, Qt::Key_S, Qt::ControlModifier);
+    CHECK(wait() && !model->dirty() && read().contains("\"x\": 156"));
+    for (const auto &locale : {QStringLiteral("en"), QStringLiteral("ru")}) {
+        localization.setLanguage(locale);
+        view.engine()->retranslate();
+        for (int width : {540, 1320}) {
+            view.resize(width, 950);
+            CHECK(QTest::qWaitFor([&] {
+                return root->width() == width && panel->width() == (width == 540 ? 280 : 560);
+            }));
+            CHECK(root->boundingRect().contains(panel->mapRectToScene(panel->boundingRect())));
+            if (const auto frames = qEnvironmentVariable("FLINT_STUDIO_FRAMES"); !frames.isEmpty())
+                CHECK(
+                    view.grabWindow().save(frames + QString("/%1-%2.png").arg(locale).arg(width)));
+        }
+    }
+    const auto click = [&](const char *name) {
+        auto *item = findItem(view.contentItem(), name);
+        if (!item || !item->isVisible() || !item->isEnabled())
+            return false;
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier,
+            item->mapToScene(item->boundingRect().center()).toPoint());
+        return true;
+    };
+    CHECK(click("studioZoomOut"));
+    CHECK(QTest::qWaitFor([&] { return panel->width() == 280; }));
+    CHECK(click("studioZoomIn"));
+    CHECK(QTest::qWaitFor([&] { return panel->width() == 560; }));
+    auto *axis = findItem(view.contentItem(), "studio-x");
+    CHECK(axis);
+    axis->forceActiveFocus();
+    QTest::keyClick(&view, Qt::Key_A, Qt::ControlModifier);
+    QTest::keyClick(&view, Qt::Key_9);
+    QTest::keyClick(&view, Qt::Key_0);
+    QTest::keyClick(&view, Qt::Key_Return);
+    CHECK(x() == 90 && model->dirty());
+    CHECK(click("studioEdit"));
+    auto *dialog = root->findChild<QObject *>("studioLeave");
+    CHECK(dialog && QTest::qWaitFor([&] { return dialog->property("opened").toBool(); }));
+    CHECK(click("studioCancelChoice"));
+    CHECK(QTest::qWaitFor([&] { return !dialog->property("visible").toBool(); }));
+    CHECK(model->dirty() && model->active());
+    CHECK(click("studioEdit"));
+    CHECK(QTest::qWaitFor([&] { return dialog->property("opened").toBool(); }));
+    CHECK(click("studioSaveChoice"));
+    CHECK(wait() && !model->active() && read().contains("\"x\": 90"));
+    CHECK(QTest::qWaitFor([&] { return !dialog->property("visible").toBool(); }));
+    CHECK(click("studioEdit") && wait() && model->active());
+    model->moveLayer(77, 80);
+    CHECK(click("studioEdit"));
+    CHECK(QTest::qWaitFor([&] { return dialog->property("opened").toBool(); }));
+    CHECK(click("studioDiscardChoice"));
+    CHECK(!model->active() && read().contains("\"x\": 90"));
+    qInfo() << "Studio document and canvas passed";
     return 0;
 }

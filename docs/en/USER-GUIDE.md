@@ -214,6 +214,14 @@ there is no arbitrary file/resource picker. Restricted/explicit-action have no g
 and actual backend support is still required. Registry names do not prove working API. Already delivered/stored
 values cannot be recalled. [SDK access rules](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/LUA-API.md).
 
+### Edit a static layout
+
+In **Ignite Studio**, choose the SDK example `examples/hello-world/project.json` and select **Edit layout**. Studio compiles a temporary package with the project's original resource paths. The canvas shows a 280 × 240 screen rendered locally by Ignite. The background is locked. Choose a layer from the list or drag it on the canvas. X and Y refer to the source coordinates, including the anchor for centered text. Use the arrow keys for one pixel, Shift for eight and Esc to cancel a drag. Zoom depends on available width. The optional grid has an 8 px pitch.
+
+Use **Undo** (Ctrl+Z), **Redo** (Ctrl+Shift+Z) and **Save project** (Ctrl+S). Navigating between tabs keeps the draft. Saving recompiles it and checks the original file for external changes before replacing it. If the file changed, keep a note of your edits and reopen the project. **Build Ignite** prompts you to resolve pending changes, then builds from disk. Installation is a separate action.
+
+The canvas accepts regular UTF-8 JSON files up to 2 MiB with unique keys. It lists static screens with literal colors, built-in fonts, text, shapes and bitmaps. Screens that depend on Lua, bindings, themes, resource images, catalog icons or external fonts require the standard build workflow. The editor never runs project Lua.
+
 ## Services
 
 Select Manage service on the package card or open Diagnostics → Background services.
