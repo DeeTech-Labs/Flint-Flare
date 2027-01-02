@@ -246,6 +246,71 @@ static int worldClock() {
     }));
     return 0;
 }
+static int settingsNavigation() {
+    PlatformClient client;
+    client.setAutoSyncTime(false);
+    IgniteHub hub(&client);
+    Preview preview(&client);
+    client.startScenarioSimulator();
+    CHECK(waitFor([&] { return client.packageBudgetKnown() && !hub.packages().isEmpty(); }));
+    preview.setActive(true);
+    hub.openComponent("system.settings", "main");
+    auto *core = client.simulator();
+    CHECK(waitFor([&] {
+        return !hub.busy() && core->runtime().manifest().id == "system.settings" &&
+            core->runtime().manifest().version == 10 && core->runtime().component().id == "main";
+    }));
+    auto generation = core->runtime().generation();
+    const auto frame = [&](std::string_view label) {
+        return waitFor([&] {
+            return core->runtime().generation() == generation && contains(client, label) &&
+                matchesRenderer(client, preview.image());
+        });
+    };
+    const auto tap = [&](int x, int y) {
+        return preview.sendTouch("down", x, y) && preview.sendTouch("up", x, y) &&
+            client.advanceSimulation(50) && client.advanceSimulation(50);
+    };
+    const auto back = [&] {
+        return preview.sendTouch("down", 40, 110) && preview.sendTouch("move", 165, 110) &&
+            preview.sendTouch("up", 165, 110) && client.advanceSimulation(50);
+    };
+    CHECK(frame("Display") && contains(client, "Date & time") && contains(client, "Power") &&
+        contains(client, "Bluetooth") && contains(client, "Language"));
+    CHECK(tap(140, 165) && frame("Unavailable"));
+    CHECK(tap(140, 75) && frame("+03:00") && contains(client, "Last sync"));
+    // Even a small excursion into the adjacent UTC control cancels the tap.
+    CHECK(preview.sendTouch("down", 201, 31) && preview.sendTouch("move", 207, 31) &&
+        preview.sendTouch("move", 201, 31) && preview.sendTouch("up", 201, 31));
+    CHECK(client.advanceSimulation(50) && client.advanceSimulation(50) && frame("+03:00"));
+    CHECK(tap(180, 31) && frame("+02:45"));
+    CHECK(tap(234, 31) && frame("+03:00"));
+    CHECK(tap(140, 78) && frame("12 h"));
+    CHECK(tap(140, 128) && frame("12/31/2026"));
+    CHECK(tap(140, 178) && frame("Week starts Sunday"));
+    CHECK(back() && frame("Display"));
+    CHECK(tap(140, 120) && frame("Economy") && contains(client, "Watch only"));
+    CHECK(tap(140, 120) && client.virtualBrightness() == 40);
+    CHECK(back() && frame("Display"));
+    CHECK(tap(140, 30) && frame("Paused by profile") && contains(client, "Seconds") &&
+        contains(client, "Screen timeout"));
+    CHECK(back() && frame("Language"));
+    // The local language action relaunches Settings with the selected factory locale.
+    CHECK(tap(140, 210) && core->runtime().generation() != generation);
+    CHECK(core->runtime().manifest().id == "system.settings" &&
+        core->runtime().component().id == "main");
+    generation = core->runtime().generation();
+    CHECK(frame("Дата и время") && contains(client, "Язык"));
+    CHECK(tap(140, 75) && frame("12 ч") && contains(client, "12/31/2026") &&
+        contains(client, "Неделя с воскресенья"));
+    CHECK(back() && frame("Питание"));
+    CHECK(back() && waitFor([&] {
+        return core->runtime().manifest().id == "system.clock" &&
+            matchesRenderer(client, preview.image());
+    }));
+    return 0;
+}
+
 static int gestures() {
     PlatformClient client;
     Preview preview(&client);
@@ -726,6 +791,7 @@ int main(int argc, char **argv) {
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, preferences.path());
     CHECK(gestures() == 0);
+    CHECK(settingsNavigation() == 0);
     CHECK(worldClock() == 0);
     CHECK(deviceInfo() == 0);
     CHECK(safeServices() == 0);
