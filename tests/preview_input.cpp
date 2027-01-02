@@ -428,7 +428,7 @@ static int gestures() {
     view.engine()->addImageProvider("ignite", new PreviewProvider(&preview));
     view.setInitialProperties({{"session", QVariant::fromValue(&client)}});
     view.setResizeMode(QQuickView::SizeRootObjectToView);
-    view.resize(620, 490);
+    view.resize(620, 488);
     view.setSource(QUrl("qrc:/tests/preview_gestures.qml"));
     CHECK(view.status() == QQuickView::Ready);
     view.show();
@@ -436,7 +436,10 @@ static int gestures() {
     auto *area = view.rootObject()->findChild<QQuickItem *>("previewTouch");
     CHECK(area && area->width() > 280 && area->height() > 240);
     auto point = [&](int x, int y) {
-        return area->mapToScene({x * area->width() / 280, y * area->height() / 240}).toPoint();
+        // Inject the center of each logical pixel. QTest rounds to a window
+        // point, then Preview truncates to the Spark pixel that contains it.
+        const QPointF center((x + 0.5) * area->width() / 280, (y + 0.5) * area->height() / 240);
+        return area->mapToScene(center).toPoint();
     };
     const auto down = [&](int x, int y) {
         QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, point(x, y));
@@ -485,6 +488,12 @@ static int gestures() {
         return preview.image().pixel(140, 120) == qRgb(255, 255, 255) &&
             matchesRenderer(client, preview.image());
     }));
+    // Exactly 152 Spark rows cover the full flashlight range. A rounded
+    // edge landing one row early leaves the simulated driver at 6%.
+    const auto nativeRow = [&](int y) {
+        return int(area->mapFromScene(point(140, y)).y() / (area->height() / 240));
+    };
+    CHECK(nativeRow(48) == 48 && nativeRow(200) == 200);
     down(140, 48);
     move(140, 200);
     CHECK(client.advanceSimulation(50) && client.virtualBrightness() == 5);
