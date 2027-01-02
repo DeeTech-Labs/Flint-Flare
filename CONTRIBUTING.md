@@ -50,7 +50,7 @@ Pillow нужен в CMake interpreter до configure; на Linux требует
 
 Базовые проверки: diff check, основной CMake build/CTest, RU/EN и рабочие ссылки.
 QML/layout — desktop_offline и wide/narrow captures; session/RPC — companion_sessions;
-Preview — preview_application_api; Studio — studio_icon_resources; sensors — sensor_sessions;
+Preview — preview_metrics, preview_navigation, preview_applications, preview_hub, preview_application_api; Studio — studio_icon_resources; sensors — sensor_sessions;
 services — background_service_sessions/background_service_ui. Имена текущей конфигурации
 покажет ctest -N. Shared contract changes требуют SDK tests и OS consumer build, а не
 добавления другой реализации в Flare. Новые источники данных не должны включаться от auth.

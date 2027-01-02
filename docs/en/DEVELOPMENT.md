@@ -31,7 +31,7 @@ remote Preview renders device execution without a second application VM.
 
 QML/localization: desktop_offline, wide/narrow captures, both languages/accessibility.
 RPC/time/session: companion_sessions with malformed/truncated/timeout/disconnect/old-generation.
-Preview: preview_application_api with focus/cancellation/switching. Studio: studio_icon_resources
+Preview: preview_metrics, preview_navigation, preview_applications, preview_hub, preview_application_api with focus/cancellation/switching. Studio: studio_icon_resources
 and compiler/resource tests with Python/Pillow PATH. Sensors: sensor_sessions and SDK
 sensor_core/broker/tooling. Services: background_service_sessions/background_service_ui and
 SDK background_core/service_isolation. Shared contracts require SDK Lua/no-Lua and OS host/
