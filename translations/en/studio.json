@@ -1,0 +1,49 @@
+{
+    "contexts": {
+        "FaceStudioEditor": {
+            "Edit layout": "Edit layout",
+            "Close canvas": "Close canvas"
+        },
+        "Studio": {
+            "Cannot prepare the compiler.": "Cannot prepare the compiler."
+        },
+        "StudioCanvas": {
+            "The compiled layout differs from the draft. The project was not saved.": "The compiled layout differs from the draft. The project was not saved.",
+            "Python 3 is required.": "Python 3 is required.",
+            "Open a regular JSON file up to 2 MiB. Symbolic links are unsupported.": "Open a regular JSON file up to 2 MiB. Symbolic links are unsupported.",
+            "Cannot compile the project. %1": "Cannot compile the project. %1",
+            "No editable screen. Use Build for scripts, bindings, theme colors or external resources.": "No editable screen. Use Build for scripts, bindings, theme colors or external resources.",
+            "The file changed outside Studio. Reopen it before saving.": "The file changed outside Studio. Reopen it before saving.",
+            "Could not save the project. Check file permissions and external changes.": "Could not save the project. Check file permissions and external changes."
+        },
+        "StudioBoard": {
+            "Enter an integer from −320 to 640.": "Enter an integer from −320 to 640.",
+            "Background · locked": "Background · locked",
+            "Rectangle": "Rectangle",
+            "Rounded rectangle": "Rounded rectangle",
+            "Line": "Line",
+            "Text": "Text",
+            "Bitmap": "Bitmap",
+            "Screen": "Screen",
+            "Zoom out": "Zoom out",
+            "Zoom in": "Zoom in",
+            "Grid on": "Grid on",
+            "Grid off": "Grid off",
+            "Undo": "Undo",
+            "Redo": "Redo",
+            "Save project": "Save project",
+            "Layers": "Layers",
+            "Screen layout": "Screen layout",
+            "Position in pixels": "Position in pixels",
+            "Drag a layer or use the arrow keys. Hold Shift for 8 px. Esc cancels a drag.": "Drag a layer or use the arrow keys. Hold Shift for 8 px. Esc cancels a drag.",
+            "Unsaved changes": "Unsaved changes",
+            "Saved": "Saved"
+        },
+        "StudioLeaveDialog": {
+            "Save changes to the project?": "Save changes to the project?",
+            "Cancel": "Cancel",
+            "Discard": "Discard",
+            "Save": "Save"
+        }
+    }
+}

@@ -316,13 +316,31 @@ static int settingsNavigation() {
     CHECK(tap(230, 190) && client.advanceSimulation(1000) && frame("Current 100%") &&
         client.virtualBrightness() == 100);
     CHECK(tap(50, 190) && client.advanceSimulation(1000) && frame("Current 95%"));
-    CHECK(tap(140, 95) && client.advanceSimulation(1000) && frame("Automatic"));
-    CHECK(tap(50, 190) && frame("Automatic") && contains(client, "95%"));
+    // Read the saved level separately from the current level and the profile ceiling.
+    const auto level = [&](std::string_view label, std::string_view percent) {
+        FlintRender::Scene scene;
+        if (!frame(label) || core->scene(scene) != flint::Error::ok || scene.count != 13)
+            return false;
+        const auto &op = scene.ops[8];
+        return op.kind == FlintRender::Text &&
+            std::string_view(reinterpret_cast<const char *>(scene.data + op.offset), op.length) ==
+            percent;
+    };
+    CHECK(tap(140, 95) && client.advanceSimulation(1000) && frame("Automatic") &&
+        level("Without sensor data", "50%"));
+    CHECK(tap(50, 190) && level("Without sensor data", "45%") && contains(client, "Automatic"));
+    CHECK(client.virtualBrightness() > 45);
     CHECK(client.setVirtualSensorAvailable(2, false) && client.advanceSimulation(1500) &&
-        frame("Fallback"));
+        frame("Fallback") && level("Without sensor data", "45%"));
+    // The virtual driver slews by at most five points per second in automatic mode.
+    for (int step = 0; step < 11 && client.virtualBrightness() != 45; ++step)
+        CHECK(client.advanceSimulation(1000));
+    CHECK(client.virtualBrightness() == 45 && frame("Current 45%"));
     CHECK(client.setVirtualSensorAvailable(2, true) && client.advanceSimulation(1500) &&
-        frame("Automatic"));
-    CHECK(tap(140, 95) && frame("Manual brightness") && contains(client, "Off"));
+        frame("Automatic") && level("Without sensor data", "45%") &&
+        client.virtualBrightness() > 45);
+    CHECK(tap(140, 95) && client.advanceSimulation(1000) && level("Manual brightness", "95%") &&
+        contains(client, "Off") && client.virtualBrightness() == 95);
     CHECK(back() && frame("Screen timeout"));
     CHECK(back() && frame("Power"));
     CHECK(tap(140, 120) && frame("Economy") && contains(client, "Watch only"));
@@ -332,7 +350,8 @@ static int settingsNavigation() {
         contains(client, "Screen timeout"));
     CHECK(tap(100, 40) && frame("Current 40%") && contains(client, "Profile max 40%") &&
         contains(client, "95%") && client.virtualBrightness() == 40);
-    CHECK(tap(50, 190) && frame("90%") && client.virtualBrightness() == 40);
+    CHECK(tap(50, 190) && level("Manual brightness", "90%") && client.virtualBrightness() == 40);
+    CHECK(tap(230, 190) && level("Manual brightness", "95%") && client.virtualBrightness() == 40);
     CHECK(back() && frame("Paused by profile"));
     CHECK(back() && frame("Language"));
     // The local language action relaunches Settings with the selected factory locale.
@@ -352,8 +371,9 @@ static int settingsNavigation() {
     CHECK(waitFor([&] { return !hub.busy() && contains(client, "Экран"); }));
     generation = core->runtime().generation();
     CHECK(tap(140, 30) && frame("Яркость"));
-    CHECK(tap(100, 40) && frame("Сейчас 40%") && contains(client, "90%"));
-    CHECK(tap(140, 95) && frame("Вкл"));
+    CHECK(tap(100, 40) && frame("Сейчас 40%") && level("Ручная яркость", "95%"));
+    CHECK(tap(140, 95) && frame("Вкл") && level("Если нет показаний", "45%"));
+    CHECK(tap(230, 190) && level("Если нет показаний", "50%") && client.virtualBrightness() == 40);
 
     // Boot the same store without an ALS. Auto may be disabled but cannot be enabled again.
     CHECK(PlatformClientTestAccess::reboot(client, false, false));
@@ -363,8 +383,11 @@ static int settingsNavigation() {
     CHECK(waitFor([&] { return !hub.busy() && contains(client, "Экран"); }));
     generation = core->runtime().generation();
     CHECK(tap(140, 30) && frame("Яркость"));
-    CHECK(tap(100, 40) && frame("Резерв") && contains(client, "Вкл"));
-    CHECK(tap(140, 95) && frame("Нет") && contains(client, "90%"));
+    CHECK(tap(100, 40) && frame("Резерв · до 40%") && contains(client, "Вкл") &&
+        level("Если нет показаний", "50%") && client.virtualBrightness() == 40);
+    CHECK(tap(230, 190) && level("Если нет показаний", "55%") && frame("Сейчас 40%"));
+    CHECK(tap(140, 95) && frame("Нет") && level("Ручная яркость", "95%") &&
+        client.virtualBrightness() == 40);
     CHECK(tap(140, 95) && frame("Нет") && contains(client, "Профиль до 40%"));
     CHECK(back() && frame("Тайм-аут экрана"));
     return 0;
@@ -1234,7 +1257,9 @@ static int clockRoles() {
         const auto packageId = package.value("id").toString();
         CHECK(package.value("factory").toBool() && expectedPackages.remove(packageId));
         if (packageId == "system.status")
-            CHECK(package.value("version").toInt() == 9);
+            CHECK(package.value("version").toInt() == 10);
+        if (packageId == "system.calendar")
+            CHECK(package.value("version").toInt() == 4);
         const auto rows = package.value("components").toList();
         CHECK(!rows.isEmpty());
         for (const auto &item : rows) {

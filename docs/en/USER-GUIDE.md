@@ -154,10 +154,14 @@ Tap a row to open a section or change a setting.
   If you choose 90%, Economy limits the current level to 40% and keeps your
   manual setting at 90%.
 
-  Turn on **Auto brightness** to use the ambient light sensor. The manual
-  controls become inactive. If readings stop, the watch uses the fallback
-  level until a fresh sample arrives. Without a sensor, you can still turn
-  off a previously enabled automatic mode. Swipe right to return to **Display**.
+  Turn on **Auto brightness** to use the ambient light sensor. The **−** and
+  **+** buttons under **Without sensor data** adjust the fallback level
+  (50% by default) by five percentage points per tap. Your manual setting is
+  saved separately. If readings stop, the watch gradually approaches the
+  fallback level within the profile limit. For example, Economy caps a 55%
+  fallback at 40%. Automatic adjustment resumes when readings return.
+  Without a sensor, you can still turn off a previously enabled automatic
+  mode. Swipe right to return to **Display**.
 
 - **Date & time** has **−** and **+** buttons to adjust the UTC offset in
   15-minute steps from −12:00 to +14:00. Tap the rows below to select a 12- or
@@ -214,6 +218,14 @@ Allow/Revoke supports persistent/session/selected-resource with the shown declar
 there is no arbitrary file/resource picker. Restricted/explicit-action have no generic button,
 and actual backend support is still required. Registry names do not prove working API. Already delivered/stored
 values cannot be recalled. [SDK access rules](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/LUA-API.md).
+
+### Edit a static layout
+
+In **Ignite Studio**, choose the SDK example `examples/hello-world/project.json` and select **Edit layout**. Studio compiles a temporary package with the project's original resource paths. The canvas shows a 280 × 240 screen rendered locally by Ignite. The background is locked. Choose a layer from the list or drag it on the canvas. X and Y refer to the source coordinates, including the anchor for centered text. Use the arrow keys for one pixel, Shift for eight and Esc to cancel a drag. A focus ring marks the canvas when it accepts keyboard input. Enter a whole number from −320 to 640. Ctrl+S includes the active field before you press Enter. Undo and redo cancel a drag. Zoom depends on available width. The optional grid has an 8 px pitch.
+
+Use **Undo** (Ctrl+Z), **Redo** (Ctrl+Shift+Z) and **Save project** (Ctrl+S). Navigating between tabs keeps the draft. Saving recompiles it and checks the original file for external changes before replacing it. If the file changed, keep a note of your edits and reopen the project. **Build Ignite** prompts you to resolve pending changes, then builds from disk. Installation is a separate action.
+
+The canvas accepts regular UTF-8 JSON files up to 2 MiB with unique keys. It lists static screens with literal colors, built-in fonts, text, shapes and bitmaps. Screens that depend on Lua, bindings, themes, resource images, catalog icons or external fonts require the standard build workflow. The editor never runs project Lua.
 
 ## Services
 
