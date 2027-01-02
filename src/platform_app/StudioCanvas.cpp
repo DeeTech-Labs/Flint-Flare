@@ -1,5 +1,6 @@
 #include "StudioCanvas.h"
 #include <QBuffer>
+#include <QFile>
 #include <QFileInfo>
 #include <QImage>
 #include <QJsonArray>
@@ -9,16 +10,19 @@
 #include <algorithm>
 #include <flint/graphics/renderer.h>
 #include <flint/manifest.h>
-#include <flint/storage.h>
+#include <flint/package.h>
 
 namespace {
 constexpr int MaxSource = 2 * 1024 * 1024;
-QByteArray readSource(const QString &path) {
+QByteArray readBounded(const QString &path, int limit = MaxSource) {
     QFile file(path);
-    if (!QFileInfo(path).isFile() || QFileInfo(path).isSymLink() || !file.open(QFile::ReadOnly))
+    const QFileInfo info(path);
+    if (!info.isFile() || info.isSymLink() || !file.open(QFile::ReadOnly))
         return {};
-    auto data = file.read(MaxSource + 1);
-    return data.size() <= MaxSource && file.error() == QFile::NoError ? data : QByteArray{};
+    auto data = file.read(limit + 1);
+    return data.size() <= limit && data.size() == file.size() && file.error() == QFile::NoError
+        ? data
+        : QByteArray{};
 }
 class Move final : public QUndoCommand {
     std::function<void(QPoint)> apply_;
@@ -72,7 +76,7 @@ void StudioCanvas::open(const QString &path, const QString &python, const QStrin
     path_ = path;
     python_ = python;
     script_ = script;
-    original_ = saved_ = readSource(path);
+    original_ = saved_ = readBounded(path);
     if (original_.isEmpty() || python.isEmpty()) {
         error_ = python.isEmpty()
             ? tr("Python 3 is required.")
@@ -107,14 +111,25 @@ void StudioCanvas::finish(bool success) {
     busy_ = false;
     const auto draft = process_.readAllStandardOutput();
     const auto details = QString::fromUtf8(process_.readAllStandardError()).trimmed().right(1024);
-    flint::File file;
+    // Qt opens the Unicode path. Keep one immutable snapshot alive for all SDK views.
+    auto data = success
+        ? readBounded(QFileInfo(script_).absolutePath() + "/canvas.ignit", flint::MaxPackageBytes)
+        : QByteArray{};
+    const flint::Source source{&data, uint32_t(data.size()),
+        [](void *context, uint32_t offset, std::span<uint8_t> output) {
+            const auto &bytes = *static_cast<const QByteArray *>(context);
+            if (offset > bytes.size() || output.size() > size_t(bytes.size() - offset))
+                return false;
+            std::copy_n(bytes.constData() + offset, output.size(), output.begin());
+            return true;
+        }};
     flint::Package package;
     flint::Manifest manifest;
     std::vector<Page> decoded;
-    if (success && !draft.isEmpty() && draft.size() <= MaxSource &&
-        file.open((QFileInfo(script_).absolutePath() + "/canvas.ignit").toStdString()) &&
-        package.open(file.source()) == flint::Error::ok &&
-        flint::loadManifest(package, manifest) == flint::Error::ok) {
+    const bool valid = !draft.isEmpty() && draft.size() <= MaxSource &&
+        package.open(source) == flint::Error::ok &&
+        flint::loadManifest(package, manifest) == flint::Error::ok;
+    if (valid) {
         for (const auto &component : manifest.components) {
             flint::Package::View view;
             if (component.logicSection || !component.section ||
@@ -133,6 +148,11 @@ void StudioCanvas::finish(bool success) {
     if (!success)
         error_ = tr("Cannot compile the project. %1")
                      .arg(details.isEmpty() ? process_.errorString() : details);
+    else if (data.isEmpty())
+        error_ = tr(
+            "Could not read the temporary Ignite package. Check access to the temporary folder.");
+    else if (!valid)
+        error_ = tr("The temporary Ignite package is invalid. Rebuild the project.");
     else if (decoded.empty())
         error_ = tr("No editable screen. Use Build for scripts, bindings, theme colors or external "
                     "resources.");
@@ -144,7 +164,7 @@ void StudioCanvas::finish(bool success) {
                      std::equal(actual, actual + n, expected);
              }))
         error_ = tr("The compiled layout differs from the draft. The project was not saved.");
-    else if (readSource(path_) != saved_)
+    else if (readBounded(path_) != saved_)
         error_ = tr("The file changed outside Studio. Reopen it before saving.");
     else if (!active()) {
         pages_ = std::move(decoded);
@@ -153,7 +173,7 @@ void StudioCanvas::finish(bool success) {
     } else {
         QSaveFile output(path_);
         if (!output.open(QFile::WriteOnly) || output.write(draft) != draft.size() ||
-            readSource(path_) != saved_ || !output.commit())
+            readBounded(path_) != saved_ || !output.commit())
             error_ = tr("Could not save the project. Check file permissions and external changes.");
         else {
             saved_ = draft;

@@ -234,7 +234,11 @@ In **Ignite Studio**, choose the SDK example `examples/hello-world/project.json`
 
 Use **Undo** (Ctrl+Z), **Redo** (Ctrl+Shift+Z) and **Save project** (Ctrl+S). Navigating between tabs keeps the draft. Saving recompiles it and checks the original file for external changes before replacing it. If the file changed, keep a note of your edits and reopen the project. **Build Ignite** prompts you to resolve pending changes, then builds from disk. Installation is a separate action.
 
+When you quit Flare, including from the macOS Dock or the system tray, Studio asks what to do with unsaved layout changes. **Cancel** keeps the project open. **Discard** quits without writing to the project. **Save** quits once the file has been saved successfully. If saving fails, the draft stays open. In tray mode, closing the window only hides it.
+
 The canvas accepts regular UTF-8 JSON files up to 2 MiB with unique keys. It lists static screens with literal colors, built-in fonts, text, shapes and bitmaps. Screens that depend on Lua, bindings, themes, resource images, catalog icons or external fonts require the standard build workflow. The editor never runs project Lua.
+
+The temporary folder path can include Cyrillic characters. If Studio cannot read the temporary Ignite package, check access to that folder. If the package is invalid, rebuild the project. When saving fails, the original file stays unchanged and your edits remain on the canvas.
 
 ## Services
 
