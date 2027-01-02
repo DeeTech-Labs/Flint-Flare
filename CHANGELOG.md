@@ -79,6 +79,8 @@ The second 0.4.0 preview uses IgniteSDK `6581725` for Spark simulation and keeps
 ### Fixed
 - Keep the manual time source visible alongside the last sync error. Wait for the watch to report its source before showing synchronized time and distinguish an unconfirmed RTC write from a rejected time update.
 
+- Ask before quitting Flare with unsaved Studio layout changes, including when using Quit from the macOS Dock. A failed save keeps the draft open.
+- Open and save static layouts in Ignite Studio when the temporary folder contains characters such as Cyrillic on Windows. Studio reports missing or invalid temporary packages separately from unsupported screens.
 - Stop before transferring World Clock v3 or other packages that require touch bounds when the watch lacks support. Ignite Hub prompts you to update the firmware and sends only the bytes it validated.
 - Install World Clock v4 over v2 or v3 to retain saved offsets and recognize manually set time. World Clock keeps a saved offset when a drag leaves Remove and returns before the next frame. A direct tap still removes the offset.
 - Keep host scheduling pauses from faulting background services during offline simulator checks on systems with a precise thread CPU clock.

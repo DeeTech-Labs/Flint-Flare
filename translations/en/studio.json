@@ -12,6 +12,8 @@
             "Python 3 is required.": "Python 3 is required.",
             "Open a regular JSON file up to 2 MiB. Symbolic links are unsupported.": "Open a regular JSON file up to 2 MiB. Symbolic links are unsupported.",
             "Cannot compile the project. %1": "Cannot compile the project. %1",
+            "Could not read the temporary Ignite package. Check access to the temporary folder.": "Could not read the temporary Ignite package. Check access to the temporary folder.",
+            "The temporary Ignite package is invalid. Rebuild the project.": "The temporary Ignite package is invalid. Rebuild the project.",
             "No editable screen. Use Build for scripts, bindings, theme colors or external resources.": "No editable screen. Use Build for scripts, bindings, theme colors or external resources.",
             "The file changed outside Studio. Reopen it before saving.": "The file changed outside Studio. Reopen it before saving.",
             "Could not save the project. Check file permissions and external changes.": "Could not save the project. Check file permissions and external changes."

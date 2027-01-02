@@ -1,3 +1,4 @@
+#include "FlareApplication.h"
 #include "SmokeSteps.h"
 #include "localization/Localization.h"
 #include "platform_app/BackgroundServices.h"
@@ -10,7 +11,6 @@
 #include "platform_app/Studio.h"
 #include "platform_app/WatchTimeZone.h"
 #include "services/BackgroundAgent.h"
-#include <QApplication>
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFile>
@@ -26,7 +26,7 @@
 #include <cstdio>
 int main(int argc, char **argv) {
     QQuickStyle::setStyle("Basic");
-    QApplication app(argc, argv);
+    FlareApplication app(argc, argv);
     app.setOrganizationName("DeeTech Labs");
     app.setApplicationName("Flint Flare");
     app.setApplicationVersion(FLINT_FLARE_VERSION);
@@ -65,6 +65,9 @@ int main(int argc, char **argv) {
     Preview preview(&client);
     CompanionService companion(&client);
     Studio studio;
+    app.guardStudio(studio.canvas());
+    QObject::connect(&app, &FlareApplication::quitRequested, &backgroundAgent,
+        &BackgroundAgent::quitRequested);
     DeviceDiagnostics deviceDiagnostics{&client};
     Sensors sensors(&client);
     BackgroundServices backgroundServices(&client);
