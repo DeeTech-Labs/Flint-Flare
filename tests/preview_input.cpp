@@ -1081,6 +1081,78 @@ static int metricsPanel() {
     return 0;
 }
 
+static int notes() {
+    PlatformClient client;
+    client.setAutoSyncTime(false);
+    IgniteHub hub(&client);
+    Preview preview(&client);
+    Localization localization;
+    CHECK(QCoreApplication::installTranslator(&localization));
+    const auto url = QUrl::fromLocalFile(QStringLiteral(FLINT_NOTES_PACKAGE));
+    const auto id = QStringLiteral("flint.notes");
+    const auto ready = [&] {
+        return client.packageBudgetKnown() && !hub.busy() && !hub.packages().isEmpty() &&
+            PlatformClientTestAccess::idle(client);
+    };
+    const auto installed = [&] {
+        for (const auto &entry : hub.packages())
+            if (entry.toMap().value("id") == id)
+                return true;
+        return false;
+    };
+    for (const auto missing : {flint::CapInteractiveUi, flint::CapTouchBounds,
+             flint::CapUtf8Cursor | flint::CapTouchBounds, flint::CapUtf8Cursor}) {
+        client.startScenarioSimulator();
+        CHECK(PlatformClientTestAccess::helloWithout(client, missing));
+        CHECK(waitFor(ready));
+        const auto requests = client.diagnostics().value("requests");
+        for (const auto &language : {QStringLiteral("ru"), QStringLiteral("en")}) {
+            localization.setLanguage(language);
+            hub.install(url);
+            CHECK(!hub.busy() && hub.progress() == 0 && !installed());
+            CHECK(PlatformClientTestAccess::idle(client));
+            CHECK(client.diagnostics().value("requests") == requests);
+            const bool ru = language == "ru";
+            if (missing == flint::CapInteractiveUi) {
+                CHECK(hub.message() == platformError(flint::Error::not_supported));
+                continue;
+            }
+            CHECK(hub.message().contains(ru ? "обновите прошивку" : "Update the watch firmware"));
+            if (missing & flint::CapUtf8Cursor) {
+                CHECK(hub.message().contains("UTF-8"));
+                CHECK(hub.message().contains(ru ? "не поддерживает" : "firmware lacks"));
+            } else {
+                CHECK(hub.message().contains(ru ? "границы кнопки" : "button edges"));
+            }
+        }
+    }
+    for (const auto &language : {QStringLiteral("en"), QStringLiteral("ru")}) {
+        localization.setLanguage(language);
+        client.startScenarioSimulator();
+        CHECK(waitFor(ready));
+        CHECK((client.capabilities() & flint::CapUtf8Cursor) && hub.message().isEmpty());
+        CHECK(!installed());
+        const bool ru = language == "ru";
+        if (ru) {
+            hub.setRole(int(flint::Role::locale), "system.locale-ru", "ru");
+            CHECK(waitFor(ready));
+        }
+        preview.setActive(true);
+        hub.install(url);
+        CHECK(waitFor([&] { return ready() && installed() && hub.progress() == 1; }));
+        hub.openComponent(id, "main");
+        CHECK(waitFor([&] {
+            const auto &manifest = client.simulator()->runtime().manifest();
+            return !hub.busy() && manifest.id == "flint.notes" &&
+                manifest.capabilities == 334019 && contains(client, ru ? "Заметки" : "Notes") &&
+                contains(client, ru ? "+ Добавить" : "+ New note") &&
+                matchesRenderer(client, preview.image());
+        }));
+        preview.setActive(false);
+    }
+    QCoreApplication::removeTranslator(&localization);
+    return 0;
+}
 static int deviceInfo() {
     PlatformClient client;
     client.setAutoSyncTime(false);
@@ -1380,6 +1452,7 @@ int main(int argc, char **argv) {
     if (all || suite == "applications") {
         CHECK(worldClock() == 0);
         CHECK(deviceInfo() == 0);
+        CHECK(notes() == 0);
     }
     if (all || suite == "hub") {
         CHECK(safeServices() == 0);

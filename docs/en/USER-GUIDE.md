@@ -112,6 +112,15 @@ Installation on a watch requires preference notifications (`CapPreferenceEvents`
 and touch bounds (`CapTouchBounds`). If either is missing, update the watch
 firmware and reconnect.
 
+### Notes in the simulator
+
+Use **Ignite Hub** to install `notes/sample.ignit` from the IgniteSDK examples
+and open **Notes**. On a watch set to English, select **+ New note** to start
+a note. The app needs to read UTF-8 text one character at a time
+(`CapUtf8Cursor`). If the watch does not report this capability, Ignite Hub
+stops before sending the package. Update the watch firmware, reconnect and
+try again.
+
 ### World Clock in the simulator
 
 World Clock v3 requires the watch to track touches that cross a button edge

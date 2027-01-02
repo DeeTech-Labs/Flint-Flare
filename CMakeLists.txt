@@ -209,6 +209,7 @@ if(BUILD_TESTING AND FLINT_ENABLE_LUA)
         FLINT_CLOCK_PACKAGE="${FLINT_CLOCK_PACKAGE}"
         FLINT_WORLD_CLOCK_PACKAGE="${FLINT_EXAMPLES_DIR}/world-clock/sample.ignit"
         FLINT_THERMOMETER_PACKAGE="${FLINT_EXAMPLES_DIR}/thermometer-service/sample.ignit"
+        FLINT_NOTES_PACKAGE="${FLINT_EXAMPLES_DIR}/notes/sample.ignit"
         FLINT_DEVICE_INFO_PACKAGE="${FLINT_EXAMPLES_DIR}/device-info/sample.ignit"
         FLINT_COUNTER_PACKAGE="${FLINT_EXAMPLES_DIR}/counter/sample.ignit")
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
