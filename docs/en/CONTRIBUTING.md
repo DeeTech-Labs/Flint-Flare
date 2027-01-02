@@ -77,7 +77,7 @@ Start with [build](BUILD.md), Simulator and [controller map](DEVELOPMENT.md), no
 Pillow must exist before configure; Linux needs QtDBus. Use one Qt/compiler kit, --config/-C
 Debug for Visual Studio. Artifacts only under owning build/temp; independent SDK platform/build.
 Baseline: diff/build/CTest/RU/EN/links. QML: desktop_offline+captures; sessions: companion_sessions;
-Preview: preview_metrics, preview_navigation, preview_applications, preview_hub, preview_application_api; Studio: studio_icon_resources; sensors: sensor_sessions;
+Preview: preview_metrics, preview_navigation, preview_world_clock, preview_device_info, preview_notes, preview_hub, preview_application_api, preview_diagnostics; Studio: studio_icon_resources; sensors: sensor_sessions;
 services: background_service_sessions/background_service_ui. ctest -N lists actual configured
 names. Shared contracts require owning SDK tests and OS consumer build, never duplication.
 New data sources cannot sample merely on authentication. Report OS/kit/transport/revisions,
