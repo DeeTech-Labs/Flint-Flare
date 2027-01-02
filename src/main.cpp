@@ -1,6 +1,7 @@
 #include "SmokeSteps.h"
 #include "localization/Localization.h"
 #include "platform_app/BackgroundServices.h"
+#include "platform_app/DeviceDiagnostics.h"
 #include "platform_app/CompanionService.h"
 #include "platform_app/IgniteHub.h"
 #include "platform_app/PlatformClient.h"
@@ -64,6 +65,7 @@ int main(int argc, char **argv) {
     Preview preview(&client);
     CompanionService companion(&client);
     Studio studio;
+    DeviceDiagnostics deviceDiagnostics{&client};
     Sensors sensors(&client);
     BackgroundServices backgroundServices(&client);
     QQmlApplicationEngine engine;
@@ -83,6 +85,7 @@ int main(int argc, char **argv) {
     engine.rootContext()->setContextProperty("companion", &companion);
     engine.rootContext()->setContextProperty("studio", &studio);
     engine.rootContext()->setContextProperty("sensors", &sensors);
+    engine.rootContext()->setContextProperty("deviceDiagnostics", &deviceDiagnostics);
     engine.rootContext()->setContextProperty("backgroundServices", &backgroundServices);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,

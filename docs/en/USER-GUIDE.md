@@ -217,6 +217,14 @@ guarantee two physical VMs. [Detailed policy](background-services.md).
 
 Disconnecting the simulator removes its virtual device and temporary storage. Starting it again creates a new session. This differs from unplugging physical watches.
 
+## Memory and USB
+
+Open **Diagnostics → Memory and USB** and select **Read snapshot**. Flare asks the watch for its counters once. Select the button again to update them. A new request, an error or a disconnect clears the previous snapshot.
+
+For the internal heap and PSRAM, the snapshot shows free bytes, the largest free block and the recorded minimum free bytes. USB counters cover bytes received and sent, transmission errors and disconnects on the watch, even when you read them over Bluetooth.
+
+Zero is a reported value. “Not reported” means the field was absent from a complete reply. A partial snapshot shows only the fields received. The simulator indicates when hardware counters are unavailable.
+
 ## Sensors/settings
 
 Open **Diagnostics → Sensors**, select a source and click **Start diagnostics**. The sample rate and session duration are limited. **Stop diagnostics**, closing the page or window, or disconnecting ends the request. This session consent is separate from app grants. BLE does not stream raw IMU samples at the sensor rate by default.

@@ -35,6 +35,7 @@ set(FLINT_BLE_SOURCES
 set_property(SOURCE src/platform_app/PlatformClient.cpp APPEND PROPERTY
     INCLUDE_DIRECTORIES "${FLINT_PLATFORM_DIR}/tools")
 set(FLINT_APP_SOURCES
+    src/platform_app/DeviceDiagnostics.cpp src/platform_app/DeviceDiagnostics.h
     src/platform_app/WatchTimeZone.cpp src/platform_app/WatchTimeZone.h
     src/platform_app/BackgroundServices.cpp src/platform_app/BackgroundServices.h
     src/platform_app/Sensors.cpp src/platform_app/Sensors.h
@@ -184,6 +185,7 @@ if(BUILD_TESTING AND FLINT_ENABLE_LUA)
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/clock-roles.json" "${FLINT_CLOCK_PACKAGE}"
         DEPENDS tests/clock-roles.json ${FLINT_COMPILER_SOURCES} VERBATIM)
     qt_add_executable(preview_input_tests
+        src/platform_app/DeviceDiagnostics.cpp src/platform_app/DeviceDiagnostics.h
         tests/preview_input.cpp "${FLINT_CLOCK_PACKAGE}"
         src/platform_app/BackgroundServices.cpp src/platform_app/BackgroundServices.h
         src/platform_app/WatchTimeZone.cpp src/platform_app/WatchTimeZone.h
@@ -222,7 +224,8 @@ if(BUILD_TESTING AND FLINT_ENABLE_LUA)
     foreach(suite IN ITEMS navigation applications hub application_api)
         add_test(NAME preview_${suite} COMMAND preview_input_tests --suite ${suite})
     endforeach()
-    set_tests_properties(preview_navigation preview_applications preview_hub preview_application_api PROPERTIES
+    add_test(NAME preview_diagnostics COMMAND preview_input_tests --suite diagnostics --simulator-only)
+    set_tests_properties(preview_navigation preview_applications preview_hub preview_diagnostics preview_application_api PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 15)
 endif()
 

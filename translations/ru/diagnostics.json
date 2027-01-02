@@ -1,5 +1,31 @@
 {
     "contexts": {
+        "DeviceSnapshotCard": {
+            "Missing from partial snapshot": "Нет в частичном снимке",
+            "Not reported": "Нет данных",
+            "Memory and USB": "Память и USB",
+            "Read snapshot": "Получить снимок",
+            "Connect a watch to read its counters.": "Подключите часы для чтения счётчиков.",
+            "Reading snapshot…": "Получение снимка…",
+            "Snapshot failed. %1": "Ошибка получения снимка. %1",
+            "Simulator. Read the available counters on demand.": "Симулятор. Получите доступные счётчики по запросу.",
+            "Simulator snapshot.": "Снимок симулятора.",
+            "The simulator reported no hardware counters.": "Симулятор не передал аппаратные счётчики.",
+            "Read the watch counters on demand.": "Запросите текущие показания часов.",
+            "Watch snapshot. Read again to update.": "Снимок часов. Для обновления получите новый снимок.",
+            "Partial snapshot. Some fields may be missing.": "Снимок неполный. Часть полей может отсутствовать.",
+            "The watch reported no memory or USB counters.": "Часы не передали счётчики памяти и USB.",
+            "Internal heap (bytes)": "Внутренняя память (байты)",
+            "PSRAM (bytes)": "PSRAM (байты)",
+            "Free": "Свободно",
+            "Largest free block": "Крупнейший свободный блок",
+            "Minimum free": "Минимум свободной памяти",
+            "USB": "USB",
+            "Received (bytes)": "Принято (байты)",
+            "Sent (bytes)": "Отправлено (байты)",
+            "Transmission errors": "Ошибки передачи",
+            "Disconnects": "Отключения"
+        },
         "UsbLogCard": {
             "USB log": "Журнал USB",
             "USB events will appear here…": "Здесь появятся события USB…",

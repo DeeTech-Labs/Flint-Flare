@@ -1,5 +1,6 @@
 #include "localization/Localization.h"
 #include "platform_app/BackgroundServices.h"
+#include "platform_app/DeviceDiagnostics.h"
 #include "platform_app/IgniteHub.h"
 #include "platform_app/PlatformClient.h"
 #include "platform_app/Preview.h"
@@ -38,6 +39,9 @@
         }                                                                                          \
     } while (false)
 struct PlatformClientTestAccess {
+    static bool idle(const PlatformClient &client) {
+        return !client.pending_ && client.queue_.empty();
+    }
     static void markRemote(PlatformClient &client) {
         client.connected_ = true;
     }
@@ -556,6 +560,157 @@ static QQuickItem *visibleItem(QQuickItem *item, const QString &name) {
             return found;
     return nullptr;
 }
+static int deviceSnapshot() {
+    PlatformClient client;
+    client.setAutoSyncTime(false);
+    DeviceDiagnostics diagnostics(&client);
+    Localization localization;
+    QQuickView view;
+    view.engine()->rootContext()->setContextProperty("localization", &localization);
+    view.setInitialProperties({{"session", QVariant::fromValue(&client)},
+        {"diagnostics", QVariant::fromValue(&diagnostics)}});
+    view.setResizeMode(QQuickView::SizeRootObjectToView);
+    view.resize(360, 820);
+    view.setSource(QUrl("qrc:/qt/qml/Flint/Flare/DeviceSnapshotCard.qml"));
+    CHECK(view.status() == QQuickView::Ready);
+    view.show();
+    CHECK(QTest::qWaitForWindowExposed(&view));
+    auto *card = view.rootObject();
+    const auto find = [&](const QString &name) { return visibleItem(card, name); };
+    auto *button = find("snapshotRefresh");
+    CHECK(button && !button->isEnabled());
+    const auto requests = [&] { return client.diagnostics().value("requests").toULongLong(); };
+    diagnostics.refresh();
+    CHECK(requests() == 0);
+    client.startSimulator();
+    CHECK(waitFor([&] {
+        return client.packageBudgetKnown() && PlatformClientTestAccess::idle(client) &&
+            button->isEnabled();
+    }));
+    CHECK(!diagnostics.busy() && diagnostics.snapshot().isEmpty());
+    const auto before = requests();
+    // The simulator can finish during QTest's mouse event dispatch.
+    bool sawBusy = false;
+    const auto observer = QObject::connect(&diagnostics, &DeviceDiagnostics::changed, &view, [&] {
+        if (diagnostics.busy()) {
+            sawBusy = !button->isEnabled();
+            diagnostics.refresh();
+        }
+    });
+    QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier,
+        button->mapToScene(button->boundingRect().center()).toPoint());
+    QObject::disconnect(observer);
+    CHECK(sawBusy);
+    CHECK(requests() == before + 1);
+    CHECK(waitFor([&] { return !diagnostics.busy(); }));
+    CHECK(!diagnostics.failed() && diagnostics.snapshot().size() == 1);
+    CHECK(!find("counter-usb_rx_bytes"));
+
+    using Rows = std::vector<std::pair<std::string, std::string>>;
+    const auto encode = [](const Rows &rows) {
+        flint::Writer writer;
+        writer.n(rows.size(), 2);
+        for (const auto &[key, value] : rows) {
+            writer.text(key);
+            writer.text(value);
+        }
+        return writer.data;
+    };
+    const auto respond = [&](const flint::Bytes &data, flint::Error error = flint::Error::ok) {
+        diagnostics.refresh();
+        return diagnostics.busy() && diagnostics.snapshot().isEmpty() &&
+            PlatformClientTestAccess::reply(client, flint::Method::diagnostics, error, data) &&
+            !diagnostics.busy();
+    };
+    Rows rows{{"internal_free_bytes", "0"}, {"internal_minimum_bytes", "0"},
+        {"internal_largest_bytes", "0"}, {"psram_free_bytes", "4194304"},
+        {"psram_largest_bytes", "2097152"}, {"psram_minimum_bytes", "65536"},
+        {"usb_rx_bytes", "18446744073709551615"}, {"usb_tx_bytes", "1024"}, {"usb_tx_errors", "0"},
+        {"ble_state", "off"}, {"diagnostics_truncated", "0"}};
+    CHECK(respond(encode(rows)));
+    CHECK(!diagnostics.failed() && diagnostics.snapshot().size() == 10);
+    CHECK(!find("partialSnapshot"));
+    const auto label = [&](const QString &name) {
+        auto *item = find(name);
+        return item ? item->property("text").toString() : QString{};
+    };
+    localization.setLanguage("en");
+    view.engine()->retranslate();
+    CHECK(waitFor([&] { return label("counter-usb_disconnects") == "Not reported"; }));
+    rows.back().second = "1";
+    CHECK(respond(encode(rows)));
+    CHECK(find("partialSnapshot"));
+    const auto published = requests();
+    for (const auto &language : {QStringLiteral("ru"), QStringLiteral("en")}) {
+        localization.setLanguage(language);
+        view.engine()->retranslate();
+        for (int width : {360, 880}) {
+            view.resize(width, width == 360 ? 860 : 520);
+            CHECK(waitFor([&] {
+                auto *last = find("counter-usb_disconnects");
+                return card->width() == width && last && last->width() > 0 &&
+                    card->boundingRect().contains(last->mapRectToScene(last->boundingRect())) &&
+                    find("counter-internal_free_bytes") &&
+                    label("counter-usb_disconnects") ==
+                    (language == "ru" ? "Нет в частичном снимке" : "Missing from partial snapshot");
+            }));
+            CHECK(label("counter-internal_free_bytes") == "0");
+            CHECK(label("counter-usb_rx_bytes") == "18446744073709551615");
+            for (const auto &field : {"usb_disconnects", "usb_rx_bytes", "psram_largest_bytes"}) {
+                auto *item = find(QString("counter-") + field);
+                CHECK(item);
+                CHECK(waitFor([&] {
+                    return item->width() > 1 &&
+                        card->boundingRect().contains(item->mapRectToScene(item->boundingRect())) &&
+                        item->property("contentWidth").toReal() <= item->width() + 1;
+                }));
+            }
+        }
+    }
+    CHECK(requests() == published);
+    CHECK(respond({}, flint::Error::permission_denied));
+    CHECK(diagnostics.failed() && diagnostics.snapshot().isEmpty());
+    CHECK(!find("counter-usb_rx_bytes") && !find("partialSnapshot"));
+    const auto rejected = [&](const flint::Bytes &bytes) {
+        return respond(bytes) && diagnostics.failed() && diagnostics.snapshot().isEmpty();
+    };
+    for (const auto &invalid : {"", "-1", "+2", " 1", "10x", "18446744073709551616"}) {
+        rows.front().second = invalid;
+        CHECK(rejected(encode(rows)));
+    }
+    const std::pair<std::string, std::string> marker{"diagnostics_truncated", "0"};
+    CHECK(rejected(encode({{"internal_free_bytes", "1"}})));
+    CHECK(rejected(encode({{"diagnostics_truncated", "2"}})));
+    CHECK(rejected(encode({marker, {"x", "0"}})));
+    CHECK(rejected(encode({{"x", "0"}, {"x", "1"}, marker})));
+    CHECK(rejected(encode({{std::string(81, 'x'), "0"}, marker})));
+    CHECK(rejected(encode({{"x", std::string(193, '1')}, marker})));
+    CHECK(rejected({129, 0}));
+    auto data = encode({marker});
+    data.push_back(0);
+    CHECK(rejected(data));
+    data.resize(data.size() - 2);
+    CHECK(rejected(data));
+    Rows full;
+    for (int i = 0; i < 126; ++i)
+        full.emplace_back(std::to_string(i), "x");
+    full.emplace_back(std::string(80, 'x'), std::string(192, '1'));
+    full.push_back(marker);
+    CHECK(respond(encode(full)) && !diagnostics.failed());
+    diagnostics.refresh();
+    CHECK(diagnostics.busy());
+    CHECK(PlatformClientTestAccess::switchSimulator(client));
+    CHECK(!diagnostics.busy() && !diagnostics.failed() && diagnostics.snapshot().isEmpty());
+    CHECK(waitFor(
+        [&] { return client.packageBudgetKnown() && PlatformClientTestAccess::idle(client); }));
+    CHECK(diagnostics.snapshot().isEmpty());
+    CHECK(respond(encode({{"usb_tx_bytes", "23"}, marker})));
+    CHECK(diagnostics.snapshot().value("usb_tx_bytes").toString() == "23");
+    client.disconnectDevice();
+    CHECK(diagnostics.snapshot().isEmpty());
+    return 0;
+}
+
 static int deviceInfo() {
     PlatformClient client;
     client.setAutoSyncTime(false);
@@ -839,6 +994,8 @@ int main(int argc, char **argv) {
     const int option = arguments.indexOf("--suite");
     const bool all = option < 0;
     const QString suite = arguments.value(option + 1);
+    if (all || suite == "diagnostics")
+        CHECK(deviceSnapshot() == 0);
     if (all || suite == "navigation") {
         CHECK(gestures() == 0);
         CHECK(settingsNavigation() == 0);
@@ -852,7 +1009,8 @@ int main(int argc, char **argv) {
         CHECK(clockRoles() == 0);
     }
     if (!all && suite != "application_api") {
-        CHECK(suite == "navigation" || suite == "applications" || suite == "hub");
+        CHECK(suite == "diagnostics" || suite == "navigation" || suite == "applications" ||
+            suite == "hub");
         return 0;
     }
     {
