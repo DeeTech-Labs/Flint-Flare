@@ -310,7 +310,21 @@ ColumnLayout {
             }
         }
     }
-    Shortcut { sequences: [StandardKey.Undo]; enabled: board.visible && board.pageActive && !board.editor.busy; onActivated: board.editor.undo() }
-    Shortcut { sequence: "Ctrl+Shift+Z"; enabled: board.visible && board.pageActive && !board.editor.busy; onActivated: board.editor.redo() }
+    Shortcut {
+        sequences: [StandardKey.Undo]
+        enabled: board.visible && board.pageActive && !board.editor.busy
+        onActivated: {
+            board.cancelDrag()
+            board.editor.undo()
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+Z"
+        enabled: board.visible && board.pageActive && !board.editor.busy
+        onActivated: {
+            board.cancelDrag()
+            board.editor.redo()
+        }
+    }
     Shortcut { sequences: [StandardKey.Save]; enabled: board.visible && board.pageActive && !board.editor.busy; onActivated: board.editor.save() }
 }

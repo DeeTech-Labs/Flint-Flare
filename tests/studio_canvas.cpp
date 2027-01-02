@@ -137,8 +137,19 @@ int main(int argc, char **argv) {
     model->select(0, 0);
     drag(true);
     CHECK(!model->dirty() && model->selected() == 1);
-    drag(false);
     const auto x = [&] { return model->layers().at(1).toMap().value("x").toInt(); };
+    // With empty history the model emits no change signal. Neither shortcut
+    // may allow a pending drag to commit when the pointer is released.
+    for (const auto modifiers : {Qt::KeyboardModifiers(Qt::ControlModifier),
+             Qt::ControlModifier | Qt::ShiftModifier}) {
+        CHECK(!model->canUndo() && !model->canRedo());
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, pos(140, 124));
+        QTest::mouseMove(&view, pos(148, 128));
+        QTest::keyClick(&view, Qt::Key_Z, modifiers);
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, pos(148, 128));
+        CHECK(!model->dirty() && x() == 140);
+    }
+    drag(false);
     CHECK(model->dirty() && x() == 148);
     QTest::keyClick(&view, Qt::Key_Right, Qt::ShiftModifier);
     CHECK(x() == 156);
