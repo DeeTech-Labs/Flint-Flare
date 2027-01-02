@@ -24,6 +24,7 @@ class PlatformClient : public QObject {
     Q_PROPERTY(QString timeSyncError READ timeSyncError NOTIFY timeSyncChanged)
     Q_PROPERTY(bool connecting READ connecting NOTIFY changed)
     Q_PROPERTY(bool connected READ connected NOTIFY changed)
+    Q_PROPERTY(bool safeMode READ safeMode NOTIFY changed)
     Q_PROPERTY(QString transport READ transport NOTIFY changed)
     Q_PROPERTY(bool simulated READ simulated NOTIFY changed)
     Q_PROPERTY(int virtualBrightness READ virtualBrightness NOTIFY changed)
@@ -45,6 +46,9 @@ class PlatformClient : public QObject {
 public:
     using Callback = std::function<void(flint::Error, flint::Bytes)>;
     explicit PlatformClient(QObject *parent = nullptr);
+    bool safeMode() const {
+        return connected_ && safeModeGeneration_ == generation_;
+    }
     bool blePolicySupported() const {
         return connected_ && (capabilities_ & flint::CapBlePolicy);
     }
@@ -229,6 +233,7 @@ private:
     uint32_t nextId_{};
     uint64_t generation_{};
     uint64_t capabilities_{};
+    std::optional<uint64_t> safeModeGeneration_;
     uint64_t requests_{}, requestErrors_{}, queueRejected_{}, queuePeak_{}, rxBytes_{}, txBytes_{},
         timeouts_{}, maxQueueMs_{}, maxRequestMs_{};
     std::unique_ptr<flint::sensors::Simulation> sensorSimulation_;
@@ -254,6 +259,7 @@ private:
     void finishDisconnect(std::optional<QString> error = std::nullopt);
     void startSimulatorNow(bool scenario);
     void openUsb(const QString &port);
+    bool beginTransportHandoff();
     void openBle(const QString &address);
 };
 QString platformError(flint::Error error);

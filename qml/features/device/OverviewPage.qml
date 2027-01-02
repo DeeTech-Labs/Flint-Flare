@@ -12,6 +12,9 @@ AppPage {
     signal facesRequested
     signal permissionsRequested
     signal companionRequested(int tab)
+    SafeModeNotice {
+        session: page.session
+    }
     DeviceHero {
         Layout.fillWidth: true
         frameVisible: !page.inSwipeView || page.currentSwipePage
