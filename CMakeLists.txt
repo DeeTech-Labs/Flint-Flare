@@ -219,8 +219,10 @@ if(BUILD_TESTING AND FLINT_ENABLE_LUA)
         BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons" FILES ${FLINT_ICONS})
     qt_add_resources(preview_input_tests preview_fonts PREFIX "/fonts"
         BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts" FILES ${FLINT_FONTS})
-    add_test(NAME preview_application_api COMMAND preview_input_tests)
-    set_tests_properties(preview_application_api PROPERTIES
+    foreach(suite IN ITEMS navigation applications hub application_api)
+        add_test(NAME preview_${suite} COMMAND preview_input_tests --suite ${suite})
+    endforeach()
+    set_tests_properties(preview_navigation preview_applications preview_hub preview_application_api PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 15)
 endif()
 

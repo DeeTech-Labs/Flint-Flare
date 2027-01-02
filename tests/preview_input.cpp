@@ -835,12 +835,26 @@ int main(int argc, char **argv) {
     QTemporaryDir preferences;
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, preferences.path());
-    CHECK(gestures() == 0);
-    CHECK(settingsNavigation() == 0);
-    CHECK(worldClock() == 0);
-    CHECK(deviceInfo() == 0);
-    CHECK(safeServices() == 0);
-    CHECK(clockRoles() == 0);
+    const auto arguments = app.arguments();
+    const int option = arguments.indexOf("--suite");
+    const bool all = option < 0;
+    const QString suite = arguments.value(option + 1);
+    if (all || suite == "navigation") {
+        CHECK(gestures() == 0);
+        CHECK(settingsNavigation() == 0);
+    }
+    if (all || suite == "applications") {
+        CHECK(worldClock() == 0);
+        CHECK(deviceInfo() == 0);
+    }
+    if (all || suite == "hub") {
+        CHECK(safeServices() == 0);
+        CHECK(clockRoles() == 0);
+    }
+    if (!all && suite != "application_api") {
+        CHECK(suite == "navigation" || suite == "applications" || suite == "hub");
+        return 0;
+    }
     {
         PlatformClient remote;
         Preview preview(&remote);
