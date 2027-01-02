@@ -9,6 +9,7 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
+- Use IgniteSDK `746ad0a` for the simulator. Failed package replacements preserve partial data and rollback targets. A failed watch face change returns to the prior screen. The Spark launcher ignores taps on the scroll indicator and uses a package ID for an unreadable name.
 - Use IgniteSDK `c9ff0ab` in the simulator. Apps restores its position after returning from a screen. Lua watch face previews keep the time and UTC offset together. Dragging off the delete button cancels deletion in Events.
 - Pin IgniteSDK `a453e55` for Spark’s 14 factory packages. Preview Classic and Orbit with the simulated local time. Open Events in the simulator to create and edit local entries. [Compare the factory files with an OS build](docs/en/BUILD.md#compare-the-spark-factory-packages).
 - Use Spark’s IgniteSDK `205a991` factory packages in the simulator. The four-row app list includes Watch faces, Alarms and Countdown. Settings saves the screen timeout. Only a physical watch controls its panel and backlight.
