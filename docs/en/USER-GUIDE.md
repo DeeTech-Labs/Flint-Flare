@@ -122,16 +122,39 @@ Time and time zone** and select **Sync time**. The list updates after a sync
 or a change to the watch’s offset without restarting World Clock. Disconnecting
 the simulator removes its packages and data.
 
-### Time and date formats
+### Settings in the simulator
 
-In the simulator, swipe left on the watch face and open **Settings → Formats**.
-Tap a row to choose a 12 or 24 hour clock, change the date order or select the
-first day of the week. The displayed date is an example. Tap **EN** or **RU**
-at the top right to change the language.
+Swipe left on the watch face and open **Settings** in the app list.
+Tap a row to open a section or change a setting.
 
-Return to the stock watch face to check the time and date. Open **Events**
-to see the new weekday order. Simulator preferences do not change the settings
-on a physical watch.
+- **Display** lets you change the screen timeout, seconds and animations.
+  **Paused by profile** means your power profile temporarily disables animations
+  even when you have enabled them.
+
+  In **Display → Brightness**, **Current** shows the confirmed brightness
+  of the virtual screen. Tap **−** or **+** to change manual brightness by
+  five percentage points within 5–100%. The value is saved once on release.
+  If you choose 90%, Economy limits the current level to 40% and keeps your
+  manual setting at 90%.
+
+  Turn on **Auto brightness** to use the ambient light sensor. The manual
+  controls become inactive. If readings stop, the watch uses the fallback
+  level until a fresh sample arrives. Without a sensor, you can still turn
+  off a previously enabled automatic mode. Swipe right to return to **Display**.
+
+- **Date & time** has **−** and **+** buttons to adjust the UTC offset in
+  15-minute steps from −12:00 to +14:00. Tap the rows below to select a 12- or
+  24-hour clock, date order and first day of the week. **Date** shows an example.
+  **Last sync** shows the date of the last successful sync using the selected
+  offset and date format. A dash means the date is unknown.
+- **Power** offers five profiles. An arrow marks the active one.
+- **Bluetooth** shows **Unavailable** in the simulator.
+- **Language** switches between English and Russian when you tap the bottom row.
+
+Swipe right from a section to return to the five rows and right again to return
+to the watch face. Swipe up from the bottom edge to go straight to the watch face.
+Check the time and date on the stock watch face and the weekday order in
+**Events**. These changes apply only to the simulator session.
 
 ### Events
 
