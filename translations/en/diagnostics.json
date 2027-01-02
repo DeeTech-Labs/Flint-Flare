@@ -102,6 +102,7 @@
             "Background services unavailable": "Background services unavailable"
         },
         "BackgroundServicesPanel": {
+            "In safe mode, you can review services and manage permissions. Restart the watch normally to control services.": "In safe mode, you can review services and manage permissions. Restart the watch normally to control services.",
             "%1 · %2 · error %3 · instance %4 / %5": "%1 · %2 · error %3 · instance %4 / %5",
             "Allow automatic start permission…": "Allow automatic start permission…",
             "Allow execution…": "Allow execution…",

@@ -185,6 +185,8 @@ if(BUILD_TESTING AND FLINT_ENABLE_LUA)
         DEPENDS tests/clock-roles.json ${FLINT_COMPILER_SOURCES} VERBATIM)
     qt_add_executable(preview_input_tests
         tests/preview_input.cpp "${FLINT_CLOCK_PACKAGE}"
+        src/platform_app/BackgroundServices.cpp src/platform_app/BackgroundServices.h
+        src/platform_app/WatchTimeZone.cpp src/platform_app/WatchTimeZone.h
         src/localization/Localization.cpp src/localization/Localization.h
         src/platform_app/Studio.cpp src/platform_app/Studio.h
         src/platform_app/IgniteHub.cpp src/platform_app/IgniteHub.h
@@ -200,6 +202,8 @@ if(BUILD_TESTING AND FLINT_ENABLE_LUA)
         FLINT_FLARE_VERSION="${PROJECT_VERSION}"
         FLINT_CLOCK_PACKAGE="${FLINT_CLOCK_PACKAGE}"
         FLINT_WORLD_CLOCK_PACKAGE="${FLINT_EXAMPLES_DIR}/world-clock/sample.ignit"
+        FLINT_THERMOMETER_PACKAGE="${FLINT_EXAMPLES_DIR}/thermometer-service/sample.ignit"
+        FLINT_DEVICE_INFO_PACKAGE="${FLINT_EXAMPLES_DIR}/device-info/sample.ignit"
         FLINT_COUNTER_PACKAGE="${FLINT_EXAMPLES_DIR}/counter/sample.ignit")
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_compile_definitions(preview_input_tests PRIVATE FLINT_BLUEZ_DBUS)

@@ -14,6 +14,9 @@ AppPage {
     property alias currentTab: tabs.currentIndex
     readonly property bool canManagePackages: client.connected && !hub.busy
     positionKey: String(currentTab)
+    SafeModeNotice {
+        session: client
+    }
     SectionTabs {
         id: tabs
         Layout.fillWidth: true
@@ -98,6 +101,7 @@ AppPage {
     }
     Dialog {
         id: removal
+        objectName: "confirmPackageRemoval"
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(420, parent.width - 32)
@@ -204,7 +208,7 @@ AppPage {
                             objectName: (modelData.service ? "manageService-" : "openComponent-") + packageCard.modelData.id + "/" + modelData.id
                             text: modelData.service ? qsTr("Manage service %1").arg(modelData.id) : modelData.type === 3 ? qsTr("Apply theme") : modelData.type === 4 ? qsTr("Use language") : qsTr("Open %1").arg(modelData.id)
                             iconName: modelData.service ? "settings" : "play"
-                            available: page.canManagePackages
+                            available: page.canManagePackages && (!client.safeMode || modelData.service || modelData.safeModeAllowed)
                             onClicked: {
                                 if (modelData.type === 3)
                                     hub.setRole(4, packageCard.modelData.id, modelData.id);
@@ -219,7 +223,7 @@ AppPage {
                             visible: modelData.canSetClock
                             text: qsTr("Use as clock")
                             iconName: "watch"
-                            available: page.canManagePackages
+                            available: page.canManagePackages && !client.safeMode
                             onClicked: hub.setRole(1, packageCard.modelData.id, modelData.id)
                         }
                     }
@@ -238,6 +242,7 @@ AppPage {
                 }
                 AppButton {
                     visible: !packageCard.modelData.factory
+                    objectName: "removePackage-" + packageCard.modelData.id
                     iconName: "close"
                     text: qsTr("Remove")
                     available: page.canManagePackages

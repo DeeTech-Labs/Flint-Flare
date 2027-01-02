@@ -283,30 +283,31 @@ void PlatformClient::connectBle(const QString &address) {
         afterClose_ = [this, address] { connectBle(address); };
         return;
     }
-    if (serial_.isOpen()) {
-        const auto generation = ++generation_;
-        // Retain the authenticated local USB channel for numeric comparison.
-        timeout_.stop();
-        installTimeout_.stop();
-        connected_ = false;
-        blePolicyKnown_ = blePolicyBusy_ = false;
-        queue_.clear();
-        pending_.reset();
-        installPending_.reset();
-        parser_.reset();
-        usbParser_.reset();
-        info_.clear();
-        resetTimeSync();
-        if (generation != generation_)
-            return;
-        emit disconnected();
-        if (generation != generation_)
-            return;
-    } else {
+    if (!serial_.isOpen()) {
         resetConnection([this, address] { openBle(address); });
         return;
     }
-    openBle(address);
+    // Retain the authenticated local USB channel for numeric comparison.
+    if (beginTransportHandoff())
+        openBle(address);
+}
+bool PlatformClient::beginTransportHandoff() {
+    const auto generation = ++generation_;
+    timeout_.stop();
+    installTimeout_.stop();
+    connected_ = false;
+    blePolicyKnown_ = blePolicyBusy_ = false;
+    queue_.clear();
+    pending_.reset();
+    installPending_.reset();
+    parser_.reset();
+    usbParser_.reset();
+    info_.clear();
+    resetTimeSync();
+    if (generation != generation_)
+        return false;
+    emit disconnected();
+    return generation == generation_;
 }
 void PlatformClient::openBle(const QString &address) {
     ensureBle();
@@ -658,6 +659,23 @@ void PlatformClient::sendNext() {
     if (method == flint::Method::install_commit)
         QTimer::singleShot(0, this, [this] { sendNext(); });
 }
+// Safe mode lasts for one boot. Reuse successful settings reads from the current session.
+static bool reportsSafeMode(const flint::Bytes &data) {
+    flint::Reader reader{data};
+    const auto count = reader.n(2);
+    if (count > 128)
+        return false;
+    bool safe = false;
+    for (unsigned i = 0; i < count && reader.valid; ++i) {
+        const auto key = reader.text(96), value = reader.text(192);
+        if (key == "safe_mode") {
+            if (safe || value != "1")
+                return false;
+            safe = true;
+        }
+    }
+    return reader.done() && safe;
+}
 void PlatformClient::receive(const QByteArray &bytes, bool usb) {
     rxBytes_ += bytes.size();
     auto &parser = usb ? usbParser_ : parser_;
@@ -714,6 +732,11 @@ void PlatformClient::receive(const QByteArray &bytes, bool usb) {
                 return;
             }
             flint::Bytes data(frame.payload.begin() + 2, frame.payload.end());
+            if (frame.method == flint::Method::settings_get && error == flint::Error::ok &&
+                !safeMode() && reportsSafeMode(data)) {
+                safeModeGeneration_ = generation_;
+                emit changed();
+            }
             done->callback(error, std::move(data));
             QTimer::singleShot(0, this, [this] { sendNext(); });
         });

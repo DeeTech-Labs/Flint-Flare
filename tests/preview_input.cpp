@@ -1,8 +1,10 @@
 #include "localization/Localization.h"
+#include "platform_app/BackgroundServices.h"
 #include "platform_app/IgniteHub.h"
 #include "platform_app/PlatformClient.h"
 #include "platform_app/Preview.h"
 #include "platform_app/Studio.h"
+#include "platform_app/WatchTimeZone.h"
 #include <algorithm>
 #include <vector>
 
@@ -38,6 +40,30 @@
 struct PlatformClientTestAccess {
     static void markRemote(PlatformClient &client) {
         client.connected_ = true;
+    }
+    static bool reboot(PlatformClient &client, bool safeMode) {
+        auto platform = client.core_->platform();
+        auto storage = std::move(client.simulation_);
+        client.disconnectDevice();
+        client.simulation_ = std::move(storage);
+        const auto root = client.simulation_->path();
+        platform.safe_mode = safeMode;
+        platform.power_on = true;
+        client.core_ = std::make_unique<flint::Core>(
+            (root + "/packages").toStdString(), (root + "/factory").toStdString(), platform);
+        if (client.core_->begin() != flint::Error::ok)
+            return false;
+        client.session_ = {true, false, 1};
+        client.handshake();
+        return true;
+    }
+    static bool switchSimulator(PlatformClient &client) {
+        // Use the live transport handoff path, without opening a USB or radio transport.
+        if (!client.beginTransportHandoff())
+            return false;
+        client.core_.reset();
+        client.startSimulatorNow(true);
+        return true;
     }
     static bool helloWithout(PlatformClient &client, uint64_t missing) {
         if (!client.core_ || !client.pending_ ||
@@ -131,17 +157,24 @@ static int worldClock() {
     };
     Localization localization;
     CHECK(QCoreApplication::installTranslator(&localization));
-    for (const auto missing : {flint::CapTouchBounds, flint::CapInteractiveUi}) {
+    for (const auto missing :
+        {flint::CapTouchBounds, flint::CapInteractiveUi, flint::CapPreferenceEvents}) {
         client.startScenarioSimulator();
         CHECK(PlatformClientTestAccess::helloWithout(client, missing));
         CHECK(waitFor(ready));
         const auto requests = client.diagnostics().value("requests");
         for (const auto &language : {QStringLiteral("ru"), QStringLiteral("en")}) {
             localization.setLanguage(language);
-            hub.install(url);
+            hub.install(missing == flint::CapPreferenceEvents
+                    ? QUrl::fromLocalFile(QStringLiteral(FLINT_DEVICE_INFO_PACKAGE))
+                    : url);
             CHECK(!hub.busy() && hub.progress() == 0);
             CHECK(client.diagnostics().value("requests") == requests);
-            if (missing == flint::CapTouchBounds)
+            if (missing == flint::CapPreferenceEvents)
+                CHECK(hub.message().contains(language == "ru" ? "смене языка" : "live language") &&
+                    hub.message().contains(
+                        language == "ru" ? "обновите прошивку" : "Update the watch firmware"));
+            else if (missing == flint::CapTouchBounds)
                 CHECK(hub.message().contains(
                     language == "ru" ? "обновите прошивку" : "Update the watch firmware"));
             else
@@ -284,8 +317,17 @@ static int gestures() {
         return preview.image().pixel(140, 120) == qRgb(255, 255, 255) &&
             matchesRenderer(client, preview.image());
     }));
+    down(140, 48);
+    move(140, 200);
+    CHECK(client.advanceSimulation(50) && client.virtualBrightness() == 5);
+    CHECK(waitFor(
+        [&] { return contains(client, "Max 100%") && matchesRenderer(client, preview.image()); }));
+    up(140, 200);
+    CHECK(client.advanceSimulation(50) && !contains(client, "Max 100%") &&
+        client.virtualBrightness() == 5);
     tap(140, 120);
     CHECK(client.advanceSimulation(50) && contains(client, "Flashlight"));
+    CHECK(client.advanceSimulation(1000) && client.virtualBrightness() == initialBrightness);
     tap(200, 135);
     CHECK(client.advanceSimulation(50) && contains(client, "Touch locked"));
     tap(140, 180);
@@ -405,6 +447,173 @@ static QQuickItem *visibleItem(QQuickItem *item, const QString &name) {
             return found;
     return nullptr;
 }
+static int deviceInfo() {
+    PlatformClient client;
+    client.setAutoSyncTime(false);
+    WatchTimeZone zone(&client);
+    IgniteHub hub(&client);
+    Preview preview(&client);
+    const auto id = QStringLiteral("flint.device-info");
+    const auto installed = [&] {
+        for (const auto &entry : hub.packages())
+            if (entry.toMap().value("id") == id)
+                return true;
+        return false;
+    };
+    client.startScenarioSimulator();
+    CHECK(waitFor([&] { return client.packageBudgetKnown() && !hub.packages().isEmpty(); }));
+    CHECK(!client.safeMode() && (client.capabilities() & flint::CapPreferenceEvents));
+    // A truncated response must not announce a safe boot, even when its first field says so.
+    flint::Writer truncated;
+    truncated.n(2, 2);
+    truncated.text("safe_mode");
+    truncated.text("1");
+    client.request(flint::Method::settings_get, {}, [](auto, auto) {});
+    CHECK(PlatformClientTestAccess::reply(
+        client, flint::Method::settings_get, flint::Error::ok, truncated.data));
+    CHECK(!client.safeMode());
+    preview.setActive(true);
+    hub.install(QUrl::fromLocalFile(QStringLiteral(FLINT_DEVICE_INFO_PACKAGE)));
+    CHECK(waitFor([&] { return !hub.busy() && installed() && hub.progress() == 1; }));
+    hub.openComponent(id, "main");
+    CHECK(waitFor([&] {
+        return !hub.busy() && contains(client, "Simulator") && contains(client, "Balanced") &&
+            contains(client, "FlinT Spark") && matchesRenderer(client, preview.image());
+    }));
+    const auto generation = client.simulator()->runtime().generation();
+    const auto live = [&](std::string_view power) {
+        return client.simulator()->runtime().generation() == generation &&
+            contains(client, power) && matchesRenderer(client, preview.image());
+    };
+    flint::Writer profile;
+    profile.text("power_profile");
+    profile.text("economy");
+    bool confirmed = false;
+    client.request(flint::Method::settings_set, profile.data,
+        [&](auto error, auto data) { confirmed = error == flint::Error::ok && data.empty(); });
+    CHECK(waitFor([&] { return confirmed && live("Economy"); }));
+    hub.setRole(int(flint::Role::locale), "system.locale-ru", "ru");
+    CHECK(waitFor(
+        [&] { return !hub.busy() && live("Экономичный") && contains(client, "Симулятор"); }));
+
+    CHECK(PlatformClientTestAccess::reboot(client, true));
+    CHECK(waitFor([&] {
+        return client.safeMode() && installed() && contains(client, "Безопасный режим") &&
+            matchesRenderer(client, preview.image());
+    }));
+    Studio studio;
+    Localization localization;
+    CHECK(QCoreApplication::installTranslator(&localization));
+    QQuickView gallery;
+    auto *context = gallery.engine()->rootContext();
+    context->setContextProperty("client", &client);
+    context->setContextProperty("hub", &hub);
+    context->setContextProperty("studio", &studio);
+    context->setContextProperty("localization", &localization);
+    gallery.setResizeMode(QQuickView::SizeRootObjectToView);
+    gallery.resize(520, 720);
+    gallery.setSource(QUrl("qrc:/qt/qml/Flint/Flare/FaceGalleryPage.qml"));
+    CHECK(gallery.status() == QQuickView::Ready);
+    gallery.show();
+    CHECK(QTest::qWaitForWindowExposed(&gallery));
+    const auto cardsReady = [&] {
+        for (const auto &entry : hub.packages())
+            if (!visibleItem(
+                    gallery.rootObject(), "packageCard-" + entry.toMap().value("id").toString()))
+                return false;
+        return gallery.incubationController()->incubatingObjectCount() == 0;
+    };
+    CHECK(waitFor(cardsReady));
+    const auto enabled = [&](const QString &component, bool expected) {
+        auto *button = visibleItem(gallery.rootObject(), "openComponent-" + component);
+        return button && button->isEnabled() == expected;
+    };
+    CHECK(enabled(id + "/main", false) && enabled("system.launcher/main", false) &&
+        enabled("system.settings/main", true));
+    for (const auto &language : {QStringLiteral("ru"), QStringLiteral("en")}) {
+        localization.setLanguage(language);
+        gallery.engine()->retranslate();
+        gallery.resize(language == "ru" ? 520 : 1024, 720);
+        CHECK(waitFor([&] {
+            auto *help = visibleItem(gallery.rootObject(), "safeModeHelp");
+            return cardsReady() && help && gallery.rootObject()->width() == gallery.width() &&
+                help->width() > gallery.width() - 150 &&
+                help->property("text").toString().contains(
+                    language == "ru" ? "перезагрузите" : "Restart") &&
+                help->property("contentWidth").toReal() <= help->width() + 1 &&
+                help->property("contentHeight").toReal() <= help->height() + 1;
+        }));
+    }
+    auto *remove = visibleItem(gallery.rootObject(), "removePackage-" + id);
+    auto *dialog = gallery.rootObject()->findChild<QObject *>("confirmPackageRemoval");
+    CHECK(remove && remove->isEnabled() && QMetaObject::invokeMethod(remove, "clicked"));
+    CHECK(dialog && dialog->property("visible").toBool() && dialog->property("packageId") == id);
+    CHECK(QMetaObject::invokeMethod(dialog, "accept"));
+    CHECK(waitFor([&] { return !hub.busy() && !installed() && !hub.packages().isEmpty(); }));
+    CHECK(client.safeMode() && hub.message() == platformError(flint::Error::ok));
+    CHECK(waitFor(cardsReady));
+    CHECK(PlatformClientTestAccess::reboot(client, false));
+    CHECK(waitFor([&] { return client.packageBudgetKnown() && !hub.packages().isEmpty(); }));
+    CHECK(waitFor(cardsReady));
+    CHECK(
+        !client.safeMode() && !installed() && !visibleItem(gallery.rootObject(), "safeModeNotice"));
+    gallery.close();
+    gallery.setSource(QUrl());
+    QCoreApplication::removeTranslator(&localization);
+    return 0;
+}
+static int safeServices() {
+    PlatformClient client;
+    client.setAutoSyncTime(false);
+    WatchTimeZone zone(&client);
+    IgniteHub hub(&client);
+    BackgroundServices services(&client);
+    Localization localization;
+    client.startScenarioSimulator();
+    CHECK(waitFor([&] { return client.packageBudgetKnown() && !hub.packages().isEmpty(); }));
+    const auto id = QStringLiteral("demo.thermometer-service");
+    hub.install(QUrl::fromLocalFile(QStringLiteral(FLINT_THERMOMETER_PACKAGE)));
+    CHECK(waitFor([&] { return !hub.busy() && hub.progress() == 1; }));
+    CHECK(PlatformClientTestAccess::reboot(client, true));
+    CHECK(waitFor([&] { return client.safeMode() && !hub.packages().isEmpty(); }));
+    QQuickView panel;
+    auto *context = panel.engine()->rootContext();
+    context->setContextProperty("client", &client);
+    context->setContextProperty("hub", &hub);
+    context->setContextProperty("backgroundServices", &services);
+    context->setContextProperty("localization", &localization);
+    panel.setInitialProperties({{"panelActive", true}});
+    panel.setSource(QUrl("qrc:/qt/qml/Flint/Flare/BackgroundServicesPanel.qml"));
+    CHECK(panel.status() == QQuickView::Ready);
+    panel.show();
+    CHECK(QTest::qWaitForWindowExposed(&panel));
+    const auto enabled = [&](const QString &action, bool expected) {
+        auto *control = visibleItem(panel.rootObject(), "service" + action + "-" + id);
+        return control && control->isEnabled() == expected;
+    };
+    CHECK(waitFor([&] { return !services.busy() && enabled("Execution", true); }));
+    const auto grant = [&](const QString &permission, const QString &key) {
+        services.grant(id, permission, true);
+        return waitFor([&] {
+            return !services.busy() && services.services().size() == 1 &&
+                services.services().first().toMap().value(key).toBool();
+        });
+    };
+    CHECK(grant("app.background.execute", "executeGranted"));
+    CHECK(grant("app.background.autostart", "autostartGranted"));
+    CHECK(enabled("AutostartPermission", true));
+    for (const auto *action : {"Start", "Stop", "Pause", "Execution", "Autostart"})
+        CHECK(enabled(action, false));
+    const auto requests = client.diagnostics().value("requests");
+    for (int action = 0; action <= 6; ++action)
+        services.control(action, id, "worker");
+    CHECK(client.diagnostics().value("requests") == requests);
+    panel.rootObject()->setProperty("panelActive", false);
+    CHECK(PlatformClientTestAccess::switchSimulator(client));
+    CHECK(waitFor([&] { return client.packageBudgetKnown() && !hub.packages().isEmpty(); }));
+    CHECK(client.connected() && !client.safeMode());
+    return 0;
+}
 static int clockRoles() {
     PlatformClient client;
     client.setAutoSyncTime(false);
@@ -425,6 +634,8 @@ static int clockRoles() {
         const auto package = entry.toMap();
         const auto packageId = package.value("id").toString();
         CHECK(package.value("factory").toBool() && expectedPackages.remove(packageId));
+        if (packageId == "system.status")
+            CHECK(package.value("version").toInt() == 8);
         const auto rows = package.value("components").toList();
         CHECK(!rows.isEmpty());
         for (const auto &item : rows) {
@@ -516,6 +727,8 @@ int main(int argc, char **argv) {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, preferences.path());
     CHECK(gestures() == 0);
     CHECK(worldClock() == 0);
+    CHECK(deviceInfo() == 0);
+    CHECK(safeServices() == 0);
     CHECK(clockRoles() == 0);
     {
         PlatformClient remote;

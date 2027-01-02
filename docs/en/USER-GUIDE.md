@@ -61,12 +61,39 @@ Both buttons close the panel. The Settings gear is disabled in Watch only.
 
 With quick settings open, swipe left across the bottom row of buttons to open
 the second page. Starting on the brightness slider adjusts brightness instead.
-Select **Flashlight** for a white screen and tap the screen to return.
+Select **Flashlight**. Swipe up or down on the white screen to temporarily
+adjust brightness. The level and the current power profile limit appear while
+you drag. Tap without moving to return to quick settings and restore the usual
+brightness policy. The simulator changes the virtual watch brightness.
 
 Select **Lock touch input** to prevent accidental taps. To unlock, hold
 **Unlock** still for two seconds. When **Release** appears, release the mouse
 button or lift your finger. A short tap keeps the screen locked. Swipe right
 to return to the first page, then swipe up to close quick settings.
+
+### Watch safe mode
+
+When the watch reports safe mode (`safe_mode=1`), **Overview** and **Ignite Hub**
+show a notice. The factory watch face is active. User apps and background services
+cannot run. In Diagnostics, you can inspect services and grant permissions.
+Service controls, execution revocation and the autostart switch are disabled
+until a normal boot.
+
+If the problem started after installing an app, open **Ignite Hub** on an
+authorized computer. Select the app and confirm removal. This also deletes the
+app’s data, permissions and autostart settings. Restart the watch normally to
+leave safe mode. No factory reset is needed.
+
+### Device Info in the simulator
+
+Install the IgniteSDK example `device-info/sample.ignit` through **Ignite Hub**
+and open **Device Info**. The **Simulator** heading identifies the virtual watch.
+The app shows the model, screen dimensions, build ID and power mode. Change the
+watch language or power mode to see the open app update. **Watch only** closes it.
+
+Installation on a watch requires preference notifications (`CapPreferenceEvents`)
+and touch bounds (`CapTouchBounds`). If either is missing, update the watch
+firmware and reconnect.
 
 ### World Clock in the simulator
 

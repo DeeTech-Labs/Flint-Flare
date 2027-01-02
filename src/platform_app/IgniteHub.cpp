@@ -106,6 +106,12 @@ void IgniteHub::page(uint32_t offset, uint64_t generation) {
                     c["id"] = QString::fromStdString(component.id);
                     c["type"] = int(component.type);
                     c["service"] = component.type == flint::Component::service;
+                    const auto &id = installed.manifest.id;
+                    c["safeModeAllowed"] = installed.factory &&
+                        ((component.id == "main" &&
+                             (id == "system.settings" || id == "system.clock")) ||
+                            (id == "system.locale" && component.id == "en") ||
+                            (id == "system.locale-ru" && component.id == "ru"));
                     c["role"] = int(component.role);
                     c["canSetClock"] = component.type == flint::Component::watchface &&
                         component.role == flint::Role::clock;
@@ -289,7 +295,10 @@ void IgniteHub::install(const QUrl &url) {
         error = flint::validateApplication(package, manifest, *budget, capabilities);
     if (error != flint::Error::ok) {
         const auto missing = manifest.capabilities & ~capabilities;
-        if (error == flint::Error::not_supported && (missing & flint::CapTouchBounds))
+        if (error == flint::Error::not_supported && (missing & flint::CapPreferenceEvents))
+            message_ = tr("This package needs live language and power mode updates. Update the "
+                          "watch firmware before installing.");
+        else if (error == flint::Error::not_supported && (missing & flint::CapTouchBounds))
             message_ = tr("This package requires touch tracking across button edges. Update the "
                           "watch firmware before installing.");
         else

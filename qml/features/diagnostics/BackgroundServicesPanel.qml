@@ -6,6 +6,7 @@ import Flint.Flare
 AppCard {
     id: panel
     required property bool panelActive
+    readonly property bool canControl: client.connected && !client.safeMode && !backgroundServices.updating
     Layout.fillWidth: true
     implicitHeight: content.implicitHeight + topPadding + bottomPadding
     onPanelActiveChanged: { backgroundServices.panelActive = panelActive; if (!panelActive) consent.close(); }
@@ -46,7 +47,7 @@ AppCard {
         Label { text: qsTr("Background services"); font.pixelSize: 22; Layout.fillWidth: true }
         Caption {
             Layout.fillWidth: true
-            text: qsTr("Services run in Core independently of this panel. Closing it or disconnecting Flare stops monitoring, not device services. No application data is displayed.")
+            text: client.safeMode ? qsTr("In safe mode, you can review services and manage permissions. Restart the watch normally to control services.") : qsTr("Services run in Core independently of this panel. Closing it or disconnecting Flare stops monitoring, not device services. No application data is displayed.")
         }
         Caption {
             Layout.fillWidth: true
@@ -98,29 +99,34 @@ AppCard {
                     Layout.fillWidth: true
                     spacing: 8
                     AppButton {
+                        objectName: "serviceStart-" + row.record.package
                         text: qsTr("Start")
-                        available: client.connected && !backgroundServices.updating && row.record.executeGranted && backgroundServices.policy.maxServices > 0 && (row.record.state === 0 || row.record.state === 4)
+                        available: panel.canControl && row.record.executeGranted && backgroundServices.policy.maxServices > 0 && (row.record.state === 0 || row.record.state === 4)
                         onClicked: backgroundServices.control(0, row.record.package, row.record.component)
                     }
                     AppButton {
+                        objectName: "serviceStop-" + row.record.package
                         text: qsTr("Stop")
-                        available: client.connected && !backgroundServices.updating && row.record.state !== 0
+                        available: panel.canControl && row.record.state !== 0
                         onClicked: backgroundServices.control(1, row.record.package, row.record.component)
                     }
                     AppButton {
+                        objectName: "servicePause-" + row.record.package
                         text: row.record.state === 3 ? qsTr("Resume") : qsTr("Pause")
-                        available: client.connected && !backgroundServices.updating && (row.record.state === 2 || row.record.state === 3)
+                        available: panel.canControl && (row.record.state === 2 || row.record.state === 3)
                         onClicked: backgroundServices.control(row.record.state === 3 ? 3 : 2, row.record.package, row.record.component)
                     }
                     AppButton {
+                        objectName: "serviceExecution-" + row.record.package
                         text: row.record.executeGranted ? qsTr("Revoke execution") : qsTr("Allow execution…")
-                        available: client.connected && !backgroundServices.updating
+                        available: client.connected && !backgroundServices.updating && (!row.record.executeGranted || !client.safeMode)
                         onClicked: {
                             if (row.record.executeGranted) backgroundServices.control(6, row.record.package, row.record.component);
                             else { consent.packageId = row.record.package; consent.permission = "app.background.execute"; consent.enable = true; consent.open(); }
                         }
                     }
                     AppButton {
+                        objectName: "serviceAutostartPermission-" + row.record.package
                         text: row.record.autostartGranted ? qsTr("Revoke automatic start permission…") : qsTr("Allow automatic start permission…")
                         available: client.connected && !backgroundServices.updating
                         onClicked: { consent.packageId = row.record.package; consent.permission = "app.background.autostart"; consent.enable = !row.record.autostartGranted; consent.open(); }
@@ -130,7 +136,8 @@ AppCard {
                     Layout.fillWidth: true
                     text: qsTr("Start this service automatically")
                     checked: row.record.autostart
-                    enabled: client.connected && !backgroundServices.updating && row.record.executeGranted && row.record.autostartGranted
+                    objectName: "serviceAutostart-" + row.record.package
+                    enabled: panel.canControl && row.record.executeGranted && row.record.autostartGranted
                     onToggled: {
                         backgroundServices.control(checked ? 4 : 5, row.record.package, row.record.component);
                         checked = Qt.binding(function() { return row.record.autostart; });

@@ -216,8 +216,8 @@ void BackgroundServices::mutate(flint::Method method, flint::Bytes payload) {
     emit changed();
 }
 void BackgroundServices::control(int action, const QString &package, const QString &component) {
-    if (!active_ || !client_->connected() || mutating_ || action < 0 || action > 6 ||
-        !known(package, component))
+    if (!active_ || !client_->connected() || client_->safeMode() || mutating_ || action < 0 ||
+        action > 6 || !known(package, component))
         return;
     flint::Writer w;
     w.n(action, 1);

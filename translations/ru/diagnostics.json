@@ -102,6 +102,7 @@
             "Background services unavailable": "Фоновые службы недоступны"
         },
         "BackgroundServicesPanel": {
+            "In safe mode, you can review services and manage permissions. Restart the watch normally to control services.": "В безопасном режиме можно просматривать службы и менять разрешения. Для управления службами перезагрузите часы обычным способом.",
             "%1 · %2 · error %3 · instance %4 / %5": "%1 · %2 · ошибка %3 · экземпляр %4 / %5",
             "Allow automatic start permission…": "Разрешить автозапуск…",
             "Allow execution…": "Разрешить выполнение…",
