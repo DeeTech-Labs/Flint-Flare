@@ -7,8 +7,11 @@
 #include <utility>
 IgniteHub::IgniteHub(PlatformClient *client) : client_(client) {
     connect(client, &PlatformClient::ready, this, &IgniteHub::refresh);
+    connect(client, &PlatformClient::simulationCatalogChanged, this, &IgniteHub::catalogChanged);
     connect(client, &PlatformClient::disconnected, this, [this] {
         operation_ = Operation::Idle;
+        catalogChangedWhileBusy_ = false;
+        ++catalogRequest_;
         message_.clear();
         install_.clear();
         offset_ = 0;
@@ -49,11 +52,18 @@ void IgniteHub::result(flint::Error e) {
     offset_ = 0;
     message_ = platformError(e);
     emit changed();
-    if (e == flint::Error::ok) {
-        refresh();
-        client_->refreshInfo();
-        emit packagesChanged();
+    if (e == flint::Error::ok || catalogChangedWhileBusy_)
+        catalogChanged();
+}
+void IgniteHub::catalogChanged() {
+    if (busy()) {
+        catalogChangedWhileBusy_ = true;
+        return;
     }
+    catalogChangedWhileBusy_ = false;
+    refresh();
+    client_->refreshInfo();
+    emit packagesChanged();
 }
 void IgniteHub::refresh() {
     if (!client_->connected() || busy())
@@ -117,10 +127,11 @@ void IgniteHub::page(uint32_t offset, uint64_t generation) {
                         component.role == flint::Role::clock;
                     // Keep every component in the catalog. Internal factory screens need
                     // Core context, but the launcher itself can also open directly in Hub.
-                    c["canOpen"] = !installed.factory || component.type != flint::Component::app ||
-                        flint::launcherApp(installed, component) ||
-                        (installed.manifest.id == "system.launcher" && component.id == "main" &&
-                            component.role == flint::Role::launcher);
+                    c["canOpen"] = !installed.factory ||
+                        (id == "system.launcher"
+                                ? component.id == "main" && component.role == flint::Role::launcher
+                                : component.type != flint::Component::app ||
+                                    flint::launcherApp(installed, component));
                     components.append(c);
                 }
                 p["components"] = components;

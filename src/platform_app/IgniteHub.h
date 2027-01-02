@@ -57,6 +57,7 @@ private:
     QString selected_, message_, permissionsMessage_;
     enum class Operation { Idle, Install, PackageAction };
     Operation operation_{Operation::Idle};
+    bool catalogChangedWhileBusy_{};
     double progress_{};
     QByteArray install_;
     uint32_t offset_{};
@@ -69,6 +70,7 @@ private:
     void chunk();
     void packageAction(flint::Method method, flint::Bytes payload);
     void result(flint::Error error);
+    void catalogChanged();
     void resetPermissions();
     void permissionsRefresh();
 };

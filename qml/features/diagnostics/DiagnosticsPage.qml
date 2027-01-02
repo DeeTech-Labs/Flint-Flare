@@ -234,8 +234,8 @@ AppPage {
     }
     WatchPreview {
         session: page.session
+        frameVisible: !page.inSwipeView || page.currentSwipePage
         Layout.fillWidth: true
-        Layout.preferredHeight: 400
     }
     UsbLogCard {
         session: page.session

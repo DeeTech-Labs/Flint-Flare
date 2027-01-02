@@ -9,6 +9,7 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
+- Hold a row in the simulated Apps list to inspect a package. Touch controls require the whole watch screen to be in view. Removal requires a separate confirmation after the full package ID has been displayed. Ignite Hub refreshes on changes to the simulated catalog and hides internal launcher actions.
 - Preview Spark Settings v11 and Status v9 in the simulator. Display → Brightness shows the confirmed level, profile limit, saved manual value and automatic brightness state. Open Display, Date & time or Power from the main list. Tap Language to switch languages and swipe right to go back. Bluetooth shows Unavailable in the simulator.
 - Use the same Countdown v2 factory package as Spark. Updating individual time fields reduces Lua allocations during a countdown.
 - Update the simulator to IgniteSDK `3a8b669`. Events keeps long titles inside the agenda rows and preserves open drafts when the format changes. Swipe down on the watch face to switch to Economy or return to Balanced.
@@ -33,6 +34,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - Require SDK development contract `0x20261115` and FLM3 packages with component-local budgets, permissions, capabilities and Lua sections. See [background services](docs/en/background-services.md).
 
 ### Added
+- Measure successful Preview frames on this computer. Expand Metrics in My watch or Diagnostics for scene preparation, rasterization, command count, changed pixels and the rate between the last two frames.
 - Show the connected watch’s safe mode in Overview and Ignite Hub, with steps to remove an app and restart normally. Keep service details and permission changes available while blocking unsupported service controls.
 - Preview Spark flashlight brightness controls from `system.status` v8 and live language and power mode changes in Device Info. Ignite Hub asks for a firmware update before transferring packages that require unavailable preference notifications.
 - Update the simulator to IgniteSDK `6513317`. Swipe left below the brightness slider to try the flashlight and touch lock. Install World Clock through Ignite Hub to compare local time with three saved UTC offsets. The open list follows watch time and offset changes.

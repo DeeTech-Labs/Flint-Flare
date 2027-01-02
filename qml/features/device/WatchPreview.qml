@@ -13,6 +13,8 @@ MetalSurface {
     property int zoom: 0
     objectName: compact ? "overviewPreview" : "watchPreview"
     implicitHeight: Math.max(compact ? 250 : 410, content.implicitHeight + 32)
+    Layout.preferredHeight: compact ? implicitHeight
+        : Math.max(content.implicitHeight + 32, 400 + (metrics.active ? metrics.implicitHeight + content.spacing : 0))
     implicitWidth: 300
     tone: Theme.surface
     subtle: true
@@ -39,9 +41,17 @@ MetalSurface {
                 tint: Theme.accent
             }
             Label {
+                color: Theme.text
                 text: qsTr("Watch screen")
                 Layout.fillWidth: true
                 font.weight: Font.DemiBold
+            }
+            AppButton {
+                id: toggle
+                objectName: "toggleMetrics"
+                visible: !card.compact
+                checkable: true
+                text: checked ? qsTr("Hide metrics") : qsTr("Metrics")
             }
             Rectangle {
                 width: 6
@@ -94,6 +104,10 @@ MetalSurface {
                 maximumTouchPoints: 1
                 property bool tracking: false
                 function send(phase, point) {
+                    if (!preview.frameInView(frame)) {
+                        cancel()
+                        return false
+                    }
                     return preview.sendTouch(phase, point.x / frame.fit, point.y / frame.fit)
                 }
                 function cancel() {
@@ -145,6 +159,15 @@ MetalSurface {
                 width: 280 * fit
                 height: 240 * fit
                 source: "image://ignite/" + preview.revision
+                function trackPresentation() {
+                    if (card.session.simulated && visible && preview.active
+                            && source.toString() === "image://ignite/" + preview.revision
+                            && (status === Image.Ready || status === Image.Error))
+                        preview.trackFrame(frame, preview.revision, status === Image.Ready)
+                }
+                onStatusChanged: Qt.callLater(trackPresentation)
+                onSourceChanged: Qt.callLater(trackPresentation)
+                onVisibleChanged: Qt.callLater(trackPresentation)
                 sourceSize.width: 280
                 sourceSize.height: 240
                 cache: false
@@ -206,6 +229,92 @@ MetalSurface {
                 text: qsTr("Save preview")
                 available: card.session.connected
                 onClicked: captureDialog.open()
+            }
+        }
+        Loader {
+            id: metrics
+            active: !card.compact && toggle.checked
+            visible: active
+            Layout.fillWidth: true
+            sourceComponent: GridLayout {
+                id: panel
+                objectName: "previewMetrics"
+                readonly property var numberLocale: Qt.locale(localization.language)
+                columns: 2
+                columnSpacing: 12
+                rowSpacing: 5
+                readonly property var sample: preview.frameMetrics
+                readonly property bool ready: sample.commands !== undefined
+                readonly property bool pair: sample.changedPercent !== undefined
+                function decimal(value) {
+                    return value.toLocaleString(numberLocale, "f", 3)
+                }
+
+                Label {
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                    objectName: "metricsSource"
+                    color: Theme.text
+                    font.weight: Font.DemiBold
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Preview on this computer")
+                }
+                Caption {
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                    objectName: "metricsState"
+                    visible: !panel.pair
+                    text: !preview.active ? qsTr("Preview paused")
+                        : !panel.ready ? qsTr("No frame measured")
+                        : qsTr("First frame. Comparison starts with the next frame.")
+                }
+                Caption {
+                    Layout.fillWidth: true
+                    visible: panel.ready
+                    objectName: "metricsScene"
+                    text: panel.sample.decoded ? qsTr("Scene decoding") : qsTr("Simulator scene")
+                }
+                Label {
+                    visible: panel.ready
+                    Layout.alignment: Qt.AlignRight
+                    color: Theme.text
+                    text: panel.ready ? qsTr("%1 ms").arg(panel.decimal(panel.sample.sceneMs)) : ""
+                }
+                Caption { Layout.fillWidth: true; visible: panel.ready; text: qsTr("Rasterization") }
+                Label {
+                    visible: panel.ready
+                    Layout.alignment: Qt.AlignRight
+                    color: Theme.text
+                    text: panel.ready ? qsTr("%1 ms").arg(panel.decimal(panel.sample.rasterMs)) : ""
+                }
+                Caption { Layout.fillWidth: true; visible: panel.ready; text: qsTr("Draw commands") }
+                Label {
+                    visible: panel.ready
+                    Layout.alignment: Qt.AlignRight
+                    color: Theme.text
+                    text: panel.sample.commands ?? ""
+                }
+                Caption { Layout.fillWidth: true; visible: panel.pair; text: qsTr("Changed pixels") }
+                Label {
+                    objectName: "metricsChange"
+                    visible: panel.pair
+                    Layout.alignment: Qt.AlignRight
+                    color: Theme.text
+                    text: panel.pair ? qsTr("%1%").arg(panel.decimal(panel.sample.changedPercent)) : ""
+                }
+                Caption {
+                    Layout.fillWidth: true
+                    visible: panel.pair
+                    text: qsTr("Rate between the last two frames")
+                }
+                Label {
+                    objectName: "metricsRate"
+                    visible: panel.pair
+                    Layout.alignment: Qt.AlignRight
+                    color: Theme.text
+                    text: panel.sample.framesPerSecond === undefined ? "—"
+                        : qsTr("%1 frames/s").arg(panel.sample.framesPerSecond.toLocaleString(panel.numberLocale, 'g', 4))
+                }
             }
         }
     }

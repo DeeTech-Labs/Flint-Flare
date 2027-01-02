@@ -6,6 +6,7 @@
 #include "platform_app/Studio.h"
 #include "platform_app/WatchTimeZone.h"
 #include <algorithm>
+#include <flint/icons.h>
 #include <vector>
 
 #include <QApplication>
@@ -98,6 +99,15 @@ struct PlatformClientTestAccess {
     }
 };
 struct PreviewTestAccess {
+    static bool missingImage(const Preview &preview) {
+        return preview.failedRevision_.has_value();
+    }
+    static void draw(Preview &preview, const FlintRender::Scene &scene) {
+        preview.paint(scene, 1500000, false);
+    }
+    static void publishAt(Preview &preview, qint64 ns) {
+        preview.recordFrame({false, 123000, 321000, ns, 7, 33600, {}});
+    }
     static void refreshRemote(Preview &preview) {
         preview.refreshRemote();
     }
@@ -355,6 +365,55 @@ static int settingsNavigation() {
     return 0;
 }
 
+static int frameMetrics() {
+    PlatformClient client;
+    Preview preview(&client);
+    CHECK(preview.frameMetrics().isEmpty());
+    PreviewTestAccess::publishAt(preview, 1000000000);
+    CHECK(!preview.frameMetrics().contains("changedPercent"));
+    CHECK(!preview.frameMetrics().contains("framesPerSecond"));
+    PreviewTestAccess::publishAt(preview, 1250000000);
+    const auto pair = preview.frameMetrics();
+    CHECK(pair.value("framesPerSecond").toDouble() == 4);
+    CHECK(pair.value("changedPercent").toDouble() == 50);
+    CHECK(pair.value("sceneMs").toDouble() == 0.123);
+    CHECK(pair.value("rasterMs").toDouble() == 0.321);
+    CHECK(pair.value("commands").toInt() == 7);
+    PreviewTestAccess::publishAt(preview, 1250000000);
+    CHECK(!preview.frameMetrics().contains("framesPerSecond"));
+    preview.setActive(false);
+    CHECK(preview.frameMetrics().isEmpty());
+    preview.setActive(true);
+
+    FlintRender::Scene scene;
+    FlintRender::rect(scene, 0, 0, 280, 240, 0);
+    PreviewTestAccess::draw(preview, scene);
+    CHECK(!preview.frameMetrics().contains("changedPercent"));
+    PreviewTestAccess::draw(preview, scene);
+    CHECK(preview.frameMetrics().value("changedPercent") == 0.0);
+    FlintRender::rect(scene, 279, 239, 1, 1, 0xffff);
+    PreviewTestAccess::draw(preview, scene);
+    CHECK(preview.frameMetrics().value("commands").toInt() == 2);
+    CHECK(preview.frameMetrics().value("changedPercent").toDouble() == 100.0 / (280 * 240));
+    FlintRender::rect(scene, 0, 0, 280, 240, 0xf800);
+    PreviewTestAccess::draw(preview, scene);
+    CHECK(preview.frameMetrics().value("changedPercent").toDouble() == 100);
+
+    client.setAutoSyncTime(false);
+    client.startSimulator();
+    CHECK(waitFor([&] { return client.packageBudgetKnown(); }));
+    preview.refresh();
+    CHECK(preview.frameMetrics().contains("changedPercent"));
+    CHECK(PlatformClientTestAccess::switchSimulator(client));
+    CHECK(preview.frameMetrics().isEmpty());
+    CHECK(waitFor([&] { return client.packageBudgetKnown(); }));
+    CHECK(preview.frameMetrics().contains("sceneMs"));
+    CHECK(!preview.frameMetrics().value("decoded").toBool());
+    client.disconnectDevice();
+    CHECK(preview.frameMetrics().isEmpty());
+    return 0;
+}
+
 static int gestures() {
     PlatformClient client;
     Preview preview(&client);
@@ -369,7 +428,7 @@ static int gestures() {
     view.engine()->addImageProvider("ignite", new PreviewProvider(&preview));
     view.setInitialProperties({{"session", QVariant::fromValue(&client)}});
     view.setResizeMode(QQuickView::SizeRootObjectToView);
-    view.resize(620, 490);
+    view.resize(620, 488);
     view.setSource(QUrl("qrc:/tests/preview_gestures.qml"));
     CHECK(view.status() == QQuickView::Ready);
     view.show();
@@ -377,7 +436,10 @@ static int gestures() {
     auto *area = view.rootObject()->findChild<QQuickItem *>("previewTouch");
     CHECK(area && area->width() > 280 && area->height() > 240);
     auto point = [&](int x, int y) {
-        return area->mapToScene({x * area->width() / 280, y * area->height() / 240}).toPoint();
+        // Inject the center of each logical pixel. QTest rounds to a window
+        // point, then Preview truncates to the Spark pixel that contains it.
+        const QPointF center((x + 0.5) * area->width() / 280, (y + 0.5) * area->height() / 240);
+        return area->mapToScene(center).toPoint();
     };
     const auto down = [&](int x, int y) {
         QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, point(x, y));
@@ -426,6 +488,12 @@ static int gestures() {
         return preview.image().pixel(140, 120) == qRgb(255, 255, 255) &&
             matchesRenderer(client, preview.image());
     }));
+    // Exactly 152 Spark rows cover the full flashlight range. A rounded
+    // edge landing one row early leaves the simulated driver at 6%.
+    const auto nativeRow = [&](int y) {
+        return int(area->mapFromScene(point(140, y)).y() / (area->height() / 240));
+    };
+    CHECK(nativeRow(48) == 48 && nativeRow(200) == 200);
     down(140, 48);
     move(140, 200);
     CHECK(client.advanceSimulation(50) && client.virtualBrightness() == 5);
@@ -543,6 +611,125 @@ static int gestures() {
     move(140, 90);
     up(140, 90);
     CHECK(client.advanceSimulation(50) && active() == "system.clock");
+    // A freshly installed package can be anywhere in the catalog. Find its
+    // selected row after asking the real launcher to scroll into view.
+    IgniteHub hub(&client);
+    const auto listed = [&] {
+        for (const auto &entry : hub.packages())
+            if (entry.toMap().value("id").toString() == QString::fromStdString(id))
+                return true;
+        return false;
+    };
+    hub.refresh();
+    CHECK(waitFor(listed));
+    CHECK(core->launch("system.launcher", "main") == flint::Error::ok);
+    CHECK(client.advanceSimulation(500));
+    int slot = 0;
+    core->packages().visit([&](const flint::Installed &app) {
+        for (const auto &component : app.manifest.components) {
+            if (app.manifest.id == id && component.id == "main")
+                return false;
+            if (flint::launcherApp(app, component))
+                ++slot;
+        }
+        return true;
+    });
+    CHECK(preview.sendInput("rotate", slot) && client.advanceSimulation(50));
+    CHECK(core->scene(scene) == flint::Error::ok);
+    const auto row = std::find_if(scene.ops, scene.ops + scene.count,
+        [](const auto &op) { return op.kind == FlintRender::Rounded && op.w == 246; });
+    CHECK(row != scene.ops + scene.count);
+    const int rowY = row->y + 24;
+    const auto card = [&] {
+        return preview.sendTouch("down", 105, rowY) && client.advanceSimulation(625) &&
+            preview.sendTouch("up", 105, rowY) && client.advanceSimulation(20) &&
+            contains(client, "Remove package");
+    };
+    const auto shown = [&] {
+        return waitFor([&] { return !core->frameAcknowledgementPending(); }) &&
+            client.advanceSimulation(5);
+    };
+    const auto button = [&](int y) {
+        return preview.sendTouch("down", 115, y) && preview.sendTouch("up", 115, y) &&
+            client.advanceSimulation(20);
+    };
+    CHECK(card() && core->frameAcknowledgementPending());
+    CHECK(button(205) && !contains(client, "Remove package?"));
+    CHECK(shown() && contains(client, "Remove package"));
+    CHECK(button(205) && contains(client, "Remove package?"));
+    const int stale = preview.revision();
+    preview.refresh();
+    preview.trackFrame(area, stale, false);
+    CHECK(contains(client, "Remove package?") && core->frameAcknowledgementPending());
+    CHECK(button(151) && contains(client, "Remove package?"));
+    CHECK(shown() && button(205) && !contains(client, "Remove package?"));
+    CHECK(shown() && button(205) && contains(client, "Remove package?"));
+    // A load error for this revision closes the dialog even if a swap is queued.
+    preview.trackFrame(area, preview.revision(), false);
+    CHECK(client.advanceSimulation(50) && !contains(client, "Remove package?"));
+    CHECK(waitFor([&] { return !PreviewTestAccess::missingImage(preview); }));
+    flint::Installed found;
+    CHECK(core->packages().locate(id, found) == flint::Error::ok);
+    CHECK(card() && shown() && button(205) && shown() && contains(client, "Remove package?"));
+    // Even after a successful swap, losing the current image must disarm removal.
+    preview.trackFrame(area, preview.revision(), false);
+    CHECK(!button(151) && !preview.sendInput("rotate", 1));
+    CHECK(client.advanceSimulation(50) && !contains(client, "Remove package?"));
+    CHECK(waitFor([&] { return !PreviewTestAccess::missingImage(preview); }));
+    CHECK(core->packages().locate(id, found) == flint::Error::ok);
+    // Clip only the top of the image through an ancestor. Both buttons stay in the
+    // window at their original coordinates, but the package ID is outside the viewport.
+    auto *viewport = view.rootObject()->findChild<QQuickItem *>("previewViewport");
+    CHECK(viewport && viewport->clip());
+    const auto clipAndSwap = [&](int top) {
+        bool swapped = false;
+        QObject guard;
+        QObject::connect(
+            &view, &QQuickWindow::afterAnimating, &guard,
+            [&] {
+                QObject::connect(
+                    &view, &QQuickWindow::frameSwapped, &guard,
+                    [&] {
+                        // Drain the presentation callback queued for this same swap.
+                        QMetaObject::invokeMethod(
+                            &guard, [&] { swapped = true; }, Qt::QueuedConnection);
+                    },
+                    Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
+            },
+            Qt::SingleShotConnection);
+        viewport->setY(top);
+        view.update();
+        return waitFor([&] { return swapped; });
+    };
+    CHECK(card() && shown());
+    const int cut = viewport->parentItem()->mapFromScene(point(115, 128)).toPoint().y();
+    CHECK(button(205) && contains(client, "Remove package?"));
+    // Clip synchronously before Qt processes the new image, then force a second swap
+    // so deferred image-status notifications also run under the clip.
+    CHECK(clipAndSwap(cut));
+    CHECK(clipAndSwap(cut + 2));
+    const auto inViewport = [&](int y) {
+        return viewport->contains(viewport->mapFromScene(point(115, y)));
+    };
+    CHECK(!inViewport(120) && inViewport(151) && inViewport(205));
+    CHECK(core->frameAcknowledgementPending());
+    CHECK(button(151) && contains(client, "Remove package?"));
+    CHECK(core->packages().locate(id, found) == flint::Error::ok);
+    CHECK(core->frameAcknowledgementPending());
+    const auto confirmation = preview.revision();
+    CHECK(clipAndSwap(0) && shown() && preview.revision() == confirmation);
+    // Scrolling after a successful swap must not leave a live Remove button
+    // while the ID is hidden. Exercise real QML input, not direct injection.
+    CHECK(clipAndSwap(cut));
+    tap(115, 151);
+    CHECK(client.advanceSimulation(50) && contains(client, "Remove package?"));
+    CHECK(core->packages().locate(id, found) == flint::Error::ok);
+    CHECK(clipAndSwap(0));
+    tap(115, 151);
+    CHECK(client.advanceSimulation(50) && contains(client, "Package removed"));
+    CHECK(core->packages().locate(id, found) == flint::Error::source_unavailable);
+    CHECK(shown() && button(201) && active() == "system.launcher");
+    CHECK(waitFor([&] { return !listed(); }));
     preview.setActive(false);
     CHECK(!preview.sendTouch("down", 140, 120));
     return 0;
@@ -556,6 +743,117 @@ static QQuickItem *visibleItem(QQuickItem *item, const QString &name) {
             return found;
     return nullptr;
 }
+static int metricsPanel() {
+    PlatformClient client;
+    Preview preview(&client);
+    Localization localization;
+    QQuickView view;
+    view.engine()->rootContext()->setContextProperty("preview", &preview);
+    view.engine()->rootContext()->setContextProperty("localization", &localization);
+    view.engine()->addImageProvider("ignite", new PreviewProvider(&preview));
+    view.setInitialProperties({{"session", QVariant::fromValue(&client)}});
+    view.setResizeMode(QQuickView::SizeRootObjectToView);
+    view.resize(340, 700);
+    view.setSource(QUrl("qrc:/qt/qml/Flint/Flare/WatchPreview.qml"));
+    CHECK(view.status() == QQuickView::Ready);
+    view.show();
+    CHECK(QTest::qWaitForWindowExposed(&view));
+    auto *card = view.rootObject();
+    const auto find = [&](const QString &name) { return visibleItem(card, name); };
+    auto *toggle = find("toggleMetrics");
+    CHECK(toggle && !find("previewMetrics"));
+    const auto click = [&] {
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier,
+            toggle->mapToScene(toggle->boundingRect().center()).toPoint());
+    };
+    click();
+    CHECK(waitFor([&] { return find("metricsState"); }));
+    CHECK(!find("metricsScene") && !find("metricsRate"));
+    client.setAutoSyncTime(false);
+    client.startSimulator();
+    CHECK(waitFor([&] { return client.packageBudgetKnown(); }));
+    preview.setActive(false);
+    CHECK(find("metricsState") && !find("metricsScene"));
+    preview.setActive(true);
+    CHECK(find("metricsState") && find("metricsScene") && !find("metricsChange"));
+    preview.refresh();
+    CHECK(find("metricsChange") && find("metricsRate") && !find("metricsState"));
+    const auto last = preview.frameMetrics();
+    const int published = preview.revision();
+    PreviewProvider provider(&preview);
+    QTemporaryDir output;
+    CHECK(output.isValid());
+    CHECK(provider.requestImage({}, nullptr, {}) == preview.image());
+    CHECK(preview.capture(QUrl::fromLocalFile(output.filePath("frame.png"))));
+    CHECK(preview.frameMetrics() == last && preview.revision() == published);
+    CHECK(client.info().value("profile").toString() == "flint_spark");
+    const auto cornersReady = [&] {
+        const auto *area = find("previewTouch");
+        if (!area || area->width() <= 0 || area->height() <= 0)
+            return false;
+        const auto shot = view.grabWindow();
+        const auto tone = card->property("tone").value<QColor>().rgb();
+        const auto frame = preview.image();
+        // The 43 px arc intersects each diagonal at 12.6 px. Sample both
+        // sides away from antialiasing, in native screen coordinates.
+        for (const int x : {0, 280}) {
+            for (const int y : {0, 240}) {
+                for (const int d : {7, 19}) {
+                    const QPoint native(x ? x - d : d, y ? y - d : d);
+                    const auto point = area->mapToScene(
+                        {native.x() * area->width() / 280, native.y() * area->height() / 240});
+                    const auto pixel = QPointF(point.x() * shot.width() / view.width(),
+                        point.y() * shot.height() / view.height()).toPoint();
+                    const auto expected = d == 7 ? tone : frame.pixel(native);
+                    if (!shot.valid(pixel) || shot.pixel(pixel) != expected)
+                        return false;
+                }
+            }
+        }
+        return true;
+    };
+    for (const auto &language : {QStringLiteral("ru"), QStringLiteral("en")}) {
+        localization.setLanguage(language);
+        view.engine()->retranslate();
+        for (const int width : {340, 880}) {
+            view.resize(width, 700);
+            CHECK(waitFor([&] {
+                auto *panel = find("previewMetrics");
+                return panel && card->width() == width && panel->width() == width - 32;
+            }));
+            // Layout can settle before the four Canvas delegates paint.
+            CHECK(waitFor(cornersReady));
+            CHECK(find("metricsSource") && find("metricsScene") && find("metricsRate"));
+            CHECK(find("metricsSource")->property("text").toString() ==
+                (language == "ru" ? "Предпросмотр на этом ПК" : "Preview on this computer"));
+            CHECK(find("metricsScene")->property("text").toString() ==
+                (language == "ru" ? "Сборка сцены симулятора" : "Simulator scene"));
+            CHECK(find("metricsRate")
+                    ->property("text")
+                    .toString()
+                    .endsWith(language == "ru" ? "кадр/с" : "frames/s"));
+            for (const auto *item : find("previewMetrics")->childItems()) {
+                if (!item->isVisible())
+                    continue;
+                const auto bounds = item->mapRectToScene(item->boundingRect());
+                CHECK(card->boundingRect().contains(bounds));
+                CHECK(item->property("contentWidth").toReal() <= item->width() + 1);
+            }
+        }
+    }
+    preview.setActive(false);
+    const int revision = preview.revision();
+    click();
+    CHECK(!find("previewMetrics"));
+    click();
+    CHECK(find("metricsState"));
+    CHECK(card->setProperty("compact", true));
+    CHECK(!find("toggleMetrics") && !find("previewMetrics"));
+    CHECK(preview.revision() == revision && preview.frameMetrics().isEmpty());
+    client.disconnectDevice();
+    return 0;
+}
+
 static int deviceInfo() {
     PlatformClient client;
     client.setAutoSyncTime(false);
@@ -737,8 +1035,9 @@ static int clockRoles() {
     QSet<QString> internal = {"system.boot/main", "system.operations/main", "system.status/main",
         "system.status/pairing", "system.status/quick", "system.status/alarm",
         "system.status/tools", "system.status/brightness", "system.status/light",
-        "system.status/lock", "system.calendar/day", "system.calendar/edit",
-        "system.calendar/keys"};
+        "system.status/lock", "system.calendar/day", "system.calendar/edit", "system.calendar/keys",
+        "system.launcher/details", "system.launcher/removable", "system.launcher/remove-confirm",
+        "system.launcher/remove-result"};
     const auto before = client.diagnostics().value("requests");
     for (const auto &entry : hub.packages()) {
         const auto package = entry.toMap();
@@ -839,6 +1138,10 @@ int main(int argc, char **argv) {
     const int option = arguments.indexOf("--suite");
     const bool all = option < 0;
     const QString suite = arguments.value(option + 1);
+    if (all || suite == "metrics") {
+        CHECK(frameMetrics() == 0);
+        CHECK(metricsPanel() == 0);
+    }
     if (all || suite == "navigation") {
         CHECK(gestures() == 0);
         CHECK(settingsNavigation() == 0);
@@ -852,7 +1155,8 @@ int main(int argc, char **argv) {
         CHECK(clockRoles() == 0);
     }
     if (!all && suite != "application_api") {
-        CHECK(suite == "navigation" || suite == "applications" || suite == "hub");
+        CHECK(suite == "metrics" || suite == "navigation" || suite == "applications" ||
+            suite == "hub");
         return 0;
     }
     {
@@ -953,6 +1257,41 @@ int main(int argc, char **argv) {
     flint::Bytes frame(FlintRender::MaxEncoded);
     frame.resize(FlintRender::encode(scene, frame.data(), frame.size()));
     CHECK(!frame.empty());
+    // Drive the actual decode path via the isolated simulator request queue.
+    {
+        PlatformClient remote;
+        Preview preview(&remote);
+        remote.setAutoSyncTime(false);
+        remote.startSimulator();
+        CHECK(waitFor([&] { return remote.packageBudgetKnown(); }));
+        const auto receive = [&](const flint::Bytes &data) {
+            PreviewTestAccess::refreshRemote(preview);
+            return reportApp(remote, "", "") &&
+                PlatformClientTestAccess::reply(
+                    remote, flint::Method::scene, flint::Error::ok, data);
+        };
+        CHECK(receive(frame));
+        CHECK(reportApp(remote, "", ""));
+        CHECK(preview.frameMetrics().value("decoded").toBool());
+        CHECK(!preview.frameMetrics().contains("changedPercent"));
+        CHECK(receive(frame));
+        CHECK(reportApp(remote, "", ""));
+        CHECK(preview.frameMetrics().value("changedPercent") == 0.0);
+        CHECK(receive({0}));
+        CHECK(reportApp(remote, "", ""));
+        CHECK(preview.frameMetrics().isEmpty());
+        CHECK(receive(frame));
+        preview.setActive(false);
+        preview.setActive(true);
+        CHECK(reportApp(remote, "", ""));
+        CHECK(preview.frameMetrics().isEmpty());
+        CHECK(receive(frame));
+        CHECK(reportApp(remote, "", ""));
+        CHECK(!preview.frameMetrics().contains("changedPercent"));
+        CHECK(receive(frame));
+        CHECK(PlatformClientTestAccess::reply(remote, flint::Method::info, flint::Error::io_error));
+        CHECK(preview.frameMetrics().isEmpty());
+    }
     // Exercise remote resource validation over the simulator queue on all platforms.
     {
         PlatformClient remote;

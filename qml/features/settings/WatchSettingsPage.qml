@@ -194,7 +194,6 @@ AppPage {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Layout.preferredWidth: 2
-                    Layout.preferredHeight: 400
                     frameVisible: !page.inSwipeView || page.currentSwipePage
                 }
             }

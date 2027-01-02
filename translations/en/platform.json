@@ -48,6 +48,21 @@
             "Start simulator": "Start simulator"
         },
         "WatchPreview": {
+            "Metrics": "Metrics",
+            "Hide metrics": "Hide metrics",
+            "Preview on this computer": "Preview on this computer",
+            "Preview paused": "Preview paused",
+            "No frame measured": "No frame measured",
+            "First frame. Comparison starts with the next frame.": "First frame. Comparison starts with the next frame.",
+            "Scene decoding": "Scene decoding",
+            "Simulator scene": "Simulator scene",
+            "%1 ms": "%1 ms",
+            "Rasterization": "Rasterization",
+            "Draw commands": "Draw commands",
+            "Changed pixels": "Changed pixels",
+            "%1%": "%1%",
+            "Rate between the last two frames": "Rate between the last two frames",
+            "%1 frames/s": "%1 frames/s",
             "Connect a watch or start the local simulator": "Connect a watch or start the local simulator",
             "Refresh": "Refresh",
             "Save preview": "Save preview"
