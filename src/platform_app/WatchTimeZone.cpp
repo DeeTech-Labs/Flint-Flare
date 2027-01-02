@@ -107,6 +107,7 @@ WatchTimeZone::WatchTimeZone(PlatformClient *client, std::function<QDateTime()> 
         refresh();
     });
     connect(client_, &PlatformClient::simulationSettingsInput, this, &WatchTimeZone::refreshHistory);
+    connect(client_, &PlatformClient::utcUnconfirmed, this, &WatchTimeZone::refreshHistory);
     connect(client_, &PlatformClient::utcAccepted, this, [this] {
         // Acceptance replaces an approximate checkpoint even if the RTC later fails.
         ++historyRequest_;

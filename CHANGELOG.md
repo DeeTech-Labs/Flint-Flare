@@ -77,6 +77,7 @@ The second 0.4.0 preview uses IgniteSDK `6581725` for Spark simulation and keeps
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+- Refresh the watch’s time source after a late or malformed UTC acknowledgement. Keep the failed attempt visible in the current interface language.
 - Keep the manual time source visible alongside the last sync error. Wait for the watch to report its source before showing synchronized time and distinguish an unconfirmed RTC write from a rejected time update.
 
 - Ask before quitting Flare with unsaved Studio layout changes, including when using Quit from the macOS Dock. A failed save keeps the draft open.

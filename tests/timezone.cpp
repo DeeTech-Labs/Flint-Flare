@@ -1,3 +1,4 @@
+#include "localization/Localization.h"
 #include "platform_app/WatchTimeZone.h"
 
 #include <QScopeGuard>
@@ -51,6 +52,9 @@ struct PlatformClientTestAccess {
     }
     static void expireDeadline(PlatformClient &client) {
         client.timeSyncDeadline_.setRemainingTime(0);
+    }
+    static void expireSync(PlatformClient &client) {
+        client.expireTimeSync();
     }
     static uint64_t sentEpoch(const PlatformClient &client) {
         flint::Reader reader{client.pending_->frame.payload};
@@ -265,8 +269,74 @@ private slots:
         QVERIFY(zone.timeSource().isEmpty() && zone.lastSync().isEmpty());
         QVERIFY(!zone.error().isEmpty());
     }
+    void uncertainTimeSet_data() {
+        QTest::addColumn<bool>("timerFirst");
+        QTest::addColumn<bool>("malformed");
+        QTest::newRow("timer before reply") << true << false;
+        QTest::newRow("late reply before timer") << false << false;
+        QTest::newRow("malformed acknowledgement") << false << true;
+    }
+    void uncertainTimeSet() {
+        using enum flint::Method;
+        QFETCH(bool, timerFirst);
+        QFETCH(bool, malformed);
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        WatchTimeZone zone(&client);
+        client.startSimulator();
+        QVERIFY(Access::step(client, hello));
+        QVERIFY(Access::step(client, info));
+        QVERIFY(
+            Access::reply(client, settings_get, flint::Error::ok, history("1700000000", "manual")));
+        QCOMPARE(zone.timeSource(), "manual");
+        client.syncTime();
+        QVERIFY(Access::pending(client, time_set));
+        if (malformed) {
+            QVERIFY(Access::reply(client, time_set, flint::Error::ok, {0}));
+        } else {
+            Access::expireDeadline(client);
+            if (timerFirst) {
+                Access::expireSync(client);
+                QVERIFY(zone.timeSource().isEmpty());
+            }
+            // The watch can accept the request even when the PC no longer awaits a reply.
+            QVERIFY(Access::step(client, time_set));
+        }
+        QVERIFY(!client.timeSynced() && !client.timeSyncBusy());
+        const auto error = client.timeSyncError();
+        QCOMPARE(error,
+            malformed ? QStringLiteral("Invalid time status response")
+                      : QStringLiteral("Time synchronization confirmation timed out"));
+        QVERIFY(zone.timeSource().isEmpty());
+        QVERIFY(Access::reply(
+            client, settings_get, flint::Error::ok, history("1800000000", "companion")));
+        QCOMPARE(zone.timeSource(), "companion");
+        QVERIFY(!client.timeSynced());
+        QCOMPARE(client.timeSyncError(), error);
+        QVERIFY(Access::idle(client));
+    }
+    void queuedTimeSetDoesNotInvalidateSource() {
+        using enum flint::Method;
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        WatchTimeZone zone(&client);
+        client.startSimulator();
+        QVERIFY(Access::step(client, hello));
+        QVERIFY(Access::step(client, info));
+        QVERIFY(
+            Access::reply(client, settings_get, flint::Error::ok, history("1700000000", "manual")));
+        client.request(info, {}, [](auto, auto) {});
+        client.syncTime();
+        QVERIFY(Access::hasTimeSet(client) && Access::pending(client, info));
+        Access::expireSync(client);
+        QVERIFY(Access::step(client, info));
+        QVERIFY(Access::idle(client));
+        QCOMPARE(zone.timeSource(), "manual");
+    }
     void checkpointAfterRtcFailure() {
         using enum flint::Method;
+        Localization localization;
+        localization.setLanguage("en");
         PlatformClient client;
         client.setAutoSyncTime(false);
         WatchTimeZone zone(&client);
@@ -292,6 +362,9 @@ private slots:
         QCOMPARE(client.timeSyncError(),
             QStringLiteral("Time updated. RTC write unconfirmed (%1)")
                 .arg(platformError(flint::Error::io_error)));
+        localization.setLanguage("ru");
+        QCOMPARE(client.timeSyncError(),
+            QStringLiteral("Время обновлено. Запись в RTC не подтверждена (Ошибка хранения)"));
         QCOMPARE(zone.timeSource(), "companion");
         QCOMPARE(zone.lastSync(), previous);
     }

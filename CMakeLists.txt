@@ -132,6 +132,7 @@ if(BUILD_TESTING)
     add_custom_target(flare_budget_package DEPENDS "${FLINT_BUDGET_PACKAGE}")
     qt_add_executable(timezone_tests
         tests/timezone.cpp
+        src/localization/Localization.cpp src/localization/Localization.h
         src/platform_app/PlatformClient.cpp src/platform_app/PlatformClient.h
         src/platform_app/WatchTimeZone.cpp src/platform_app/WatchTimeZone.h
         ${FLINT_BLE_SOURCES})
@@ -142,6 +143,7 @@ if(BUILD_TESTING)
         target_compile_definitions(timezone_tests PRIVATE FLINT_BLUEZ_DBUS)
         target_link_libraries(timezone_tests PRIVATE Qt6::DBus)
     endif()
+    qt_add_resources(timezone_tests timezone_translations PREFIX "/" FILES ${FLINT_TRANSLATIONS})
     qt_add_resources(timezone_tests timezone_factory PREFIX "/factory"
         BASE "${FLINT_FACTORY_DIR}" FILES ${FLINT_FACTORY})
     add_test(NAME timezone_sessions COMMAND timezone_tests)

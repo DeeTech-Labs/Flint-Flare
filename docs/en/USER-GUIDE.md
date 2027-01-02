@@ -285,7 +285,7 @@ Open **Diagnostics → Sensors**, select a source and click **Start diagnostics*
 
 Open My watch → Watch settings → Time and time zone to compare the computer’s current offset with the last offset confirmed by the watch.
 
-Return to **Overview** or reopen **My watch → Watch settings** to refresh the time source. When the watch reports a manual setting, Flare shows **Time set manually on the watch** in both places. During a sync, Flare shows progress. If the previous attempt failed, the message appears below the current manual time source. A missing RTC confirmation does not tell you whether the hardware clock changed. Check the time after restarting the watch. The date under **Last confirmed sync** in watch settings stays the same. The next computer sync replaces the manual time.
+Return to **Overview** or reopen **My watch → Watch settings** to refresh the time source. When the watch reports a manual setting, Flare shows **Time set manually on the watch** in both places. During a sync, Flare shows progress. If the previous attempt failed, the message appears below the current manual time source. If the reply to a time update arrives late or has an invalid format, Flare asks the watch for its current time source. The sync error stays visible until the next attempt or disconnect. A missing RTC confirmation does not tell you whether the hardware clock changed. Check the time after restarting the watch. The date under **Last confirmed sync** in watch settings stays the same. The next computer sync replaces the manual time.
 
 After a restart, the watch determines the source again. It can read the RTC, restore a saved time or report that the clock is unset. If the hardware write was unconfirmed, the RTC may still hold the previous time.
 

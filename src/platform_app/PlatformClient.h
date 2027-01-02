@@ -67,14 +67,14 @@ public:
     bool autoSyncTime() const;
     void setAutoSyncTime(bool enabled);
     bool timeSyncBusy() const {
-        return preparingTimeSync() || timeSyncState_ == TimeSyncState::Pending;
+        return preparingTimeSync() || timeSyncState_ == TimeSyncState::Queued ||
+            timeSyncState_ == TimeSyncState::AwaitingUtc ||
+            timeSyncState_ == TimeSyncState::Confirming;
     }
     bool timeSynced() const {
         return timeSyncState_ == TimeSyncState::Succeeded;
     }
-    QString timeSyncError() const {
-        return timeSyncError_;
-    }
+    QString timeSyncError() const;
     bool connecting() const {
         return !closing_ && !connected_ && (serial_.isOpen() || (ble_ && ble_->active()));
     }
@@ -161,6 +161,7 @@ signals:
     void refreshingPortsChanged();
     void timeSyncChanged();
     void utcAccepted();
+    void utcUnconfirmed();
     void ready();
     void infoReady();
     void disconnected();
@@ -176,12 +177,18 @@ private:
         Idle,
         PreparingManual,
         PreparingAutomatic,
-        Pending,
+        Queued,
+        AwaitingUtc,
+        Confirming,
         Succeeded,
-        Failed
+        TimedOut,
+        OffsetUnconfirmed,
+        InvalidReply,
+        Rejected,
+        RtcUnconfirmed
     };
     TimeSyncState timeSyncState_{TimeSyncState::Idle};
-    QString timeSyncError_;
+    flint::Error timeSyncReason_{flint::Error::ok};
     uint64_t timeSyncOperation_{};
     QTimer timeSyncTimeout_;
     QDeadlineTimer timeSyncDeadline_;
@@ -194,7 +201,7 @@ private:
     bool currentTimeSync(uint64_t operation);
     void expireTimeSync();
     void pollTimeStatus(uint64_t generation, uint64_t operation);
-    void completeTimeSync(bool success, const QString &error = {});
+    void completeTimeSync(TimeSyncState result, flint::Error reason = flint::Error::ok);
     void resetTimeSync();
     friend struct PlatformClientTestAccess;
     struct Pending {
