@@ -17,6 +17,7 @@
             "Could not save the project. Check file permissions and external changes.": "Не удалось сохранить проект. Проверьте права записи и изменения файла в других программах."
         },
         "StudioBoard": {
+            "Enter an integer from −320 to 640.": "Введите целое число от −320 до 640.",
             "Background · locked": "Фон · закреплён",
             "Rectangle": "Прямоугольник",
             "Rounded rectangle": "Скруглённый прямоугольник",

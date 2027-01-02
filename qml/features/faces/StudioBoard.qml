@@ -29,8 +29,16 @@ ColumnLayout {
         pointer.dragIndex = -1
         pointer.dx = pointer.dy = 0
     }
-    onPageActiveChanged: cancelDrag()
-    onVisibleChanged: cancelDrag()
+    function leavePage() {
+        cancelDrag()
+        if (editor) editor.finishCoordinate()
+    }
+    onPageActiveChanged: if (!pageActive) leavePage()
+    onVisibleChanged: if (!visible) leavePage()
+    Connections {
+        target: board.editor
+        function onChanged() { board.cancelDrag() }
+    }
     onScaleFactorChanged: cancelDrag()
     Flow {
         Layout.fillWidth: true
@@ -69,7 +77,7 @@ ColumnLayout {
             text: qsTr("Save project")
             iconName: "save"
             primary: true
-            available: board.editor.dirty
+            available: board.editor.dirty && !board.editor.invalidInput
             onClicked: board.editor.save()
         }
     }
@@ -198,6 +206,15 @@ ColumnLayout {
                 border.width: 2
                 border.color: "#63ceff"
             }
+            Rectangle {
+                objectName: "studioFocusRing"
+                anchors.fill: parent
+                radius: 43 * board.scaleFactor
+                color: "transparent"
+                border.color: Theme.accent
+                border.width: 3
+                visible: panel.activeFocus
+            }
             MouseArea {
                 id: pointer
                 anchors.fill: parent
@@ -264,19 +281,24 @@ ColumnLayout {
                             enabled: board.movable
                             Accessible.name: axis.modelData.toUpperCase()
                             validator: IntValidator { bottom: -320; top: 640; locale: "C" }
-                            onActiveFocusChanged: {
-                                if (!activeFocus && !acceptableInput)
-                                    text = Qt.binding(() => String(board.selection[axis.modelData] ?? 0))
-                            }
                             text: String(board.selection[axis.modelData] ?? 0)
-                            onEditingFinished: {
-                                if (acceptableInput && Number.isInteger(Number(text))) board.editor.moveLayer(
-                                    axis.modelData === "x" ? Number(text) : board.selection.x,
-                                    axis.modelData === "y" ? Number(text) : board.selection.y)
+                            onTextEdited: board.editor.stageCoordinate(axis.modelData === "x", text)
+                            onEditingFinished: board.editor.finishCoordinate()
+                            onActiveFocusChanged: {
+                                if (!activeFocus) {
+                                    board.editor.finishCoordinate()
+                                    text = Qt.binding(() => String(board.selection[axis.modelData] ?? 0))
+                                }
                             }
                         }
                     }
                 }
+            }
+            Caption {
+                Layout.fillWidth: true
+                visible: board.editor.invalidInput
+                color: Theme.error
+                text: qsTr("Enter an integer from −320 to 640.")
             }
             Caption {
                 Layout.fillWidth: true

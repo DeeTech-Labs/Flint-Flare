@@ -17,6 +17,7 @@
             "Could not save the project. Check file permissions and external changes.": "Could not save the project. Check file permissions and external changes."
         },
         "StudioBoard": {
+            "Enter an integer from −320 to 640.": "Enter an integer from −320 to 640.",
             "Background · locked": "Background · locked",
             "Rectangle": "Rectangle",
             "Rounded rectangle": "Rounded rectangle",

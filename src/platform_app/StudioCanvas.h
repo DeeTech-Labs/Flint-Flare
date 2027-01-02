@@ -1,14 +1,17 @@
 #pragma once
+#include <QPoint>
 #include <QProcess>
 #include <QUndoStack>
 #include <QVariant>
 #include <flint/graphics/scene.h>
+#include <optional>
 
 class StudioCanvas final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool active READ active NOTIFY changed)
-    Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
+    Q_PROPERTY(bool dirty READ dirty NOTIFY inputChanged)
+    Q_PROPERTY(bool invalidInput READ invalidInput NOTIFY inputChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY changed)
     Q_PROPERTY(QStringList screens READ screens NOTIFY changed)
@@ -28,7 +31,10 @@ public:
         return !pages_.empty();
     }
     bool dirty() const {
-        return !history_.isClean();
+        return pending_.has_value() || !history_.isClean();
+    }
+    bool invalidInput() const {
+        return invalid_;
     }
     bool canUndo() const {
         return history_.canUndo();
@@ -50,6 +56,8 @@ public:
     QString error() const {
         return error_;
     }
+    Q_INVOKABLE void stageCoordinate(bool horizontal, const QString &text);
+    Q_INVOKABLE void finishCoordinate();
     Q_INVOKABLE void select(int page, int layer);
     Q_INVOKABLE void moveLayer(int x, int y);
     Q_INVOKABLE void undo();
@@ -58,6 +66,7 @@ public:
     Q_INVOKABLE void close();
 signals:
     void changed();
+    void inputChanged();
 
 private:
     struct Page {
@@ -66,6 +75,8 @@ private:
     };
     std::vector<Page> pages_;
     QUndoStack history_;
+    std::optional<QPoint> pending_;
+    bool invalid_{};
     QProcess process_;
     int screen_{}, selected_{};
     bool busy_{};

@@ -50,6 +50,7 @@ bool standalone(const FlintRender::Scene &scene) {
 }
 } // namespace
 StudioCanvas::StudioCanvas() {
+    connect(this, &StudioCanvas::changed, this, &StudioCanvas::inputChanged);
     connect(&process_, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         finish(status == QProcess::NormalExit && code == 0);
     });
@@ -194,10 +195,36 @@ void StudioCanvas::render() {
     image.save(&buffer, "PNG");
     image_ = "data:image/png;base64," + QString::fromLatin1(buffer.data().toBase64());
 }
+// Keep partial input out of the scene and the undo stack until the edit is committed.
+void StudioCanvas::stageCoordinate(bool horizontal, const QString &text) {
+    if (busy_ || !active() || !selected_)
+        return;
+    bool ok = false;
+    const auto value = text.toInt(&ok);
+    invalid_ = !ok || value < -320 || value > 640;
+    pending_.reset();
+    const auto &op = pages_[screen_].scene.ops[selected_];
+    if (!invalid_ && value != (horizontal ? op.x : op.y))
+        pending_ = horizontal ? QPoint(value, op.y) : QPoint(op.x, value);
+    emit inputChanged();
+}
+void StudioCanvas::finishCoordinate() {
+    if (busy_)
+        return;
+    if (invalid_) {
+        invalid_ = false;
+        emit changed();
+    } else if (pending_) {
+        const auto point = *pending_;
+        pending_.reset();
+        moveLayer(point.x(), point.y());
+    }
+}
 void StudioCanvas::select(int page, int layer) {
     if (busy_ || page < 0 || size_t(page) >= pages_.size() || layer < 0 ||
         layer >= pages_[page].scene.count)
         return;
+    finishCoordinate();
     if (screen_ != page) {
         screen_ = page;
         render();
@@ -224,24 +251,31 @@ void StudioCanvas::moveLayer(int x, int y) {
     emit changed();
 }
 void StudioCanvas::undo() {
+    finishCoordinate();
     if (!busy_ && canUndo()) {
         history_.undo();
         emit changed();
     }
 }
 void StudioCanvas::redo() {
+    finishCoordinate();
     if (!busy_ && canRedo()) {
         history_.redo();
         emit changed();
     }
 }
 void StudioCanvas::save() {
-    if (!busy_ && dirty())
+    if (busy_ || invalid_)
+        return;
+    finishCoordinate();
+    if (dirty())
         compile();
 }
 void StudioCanvas::close() {
     if (busy_)
         return;
+    pending_.reset();
+    invalid_ = false;
     history_.clear();
     pages_.clear();
     screen_ = selected_ = 0;
