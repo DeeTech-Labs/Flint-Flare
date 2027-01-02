@@ -226,6 +226,12 @@ AppPage {
                 Layout.fillWidth: true
                 active: page.settingsExpanded
                 visible: active
+                sourceComponent: PowerProfileCard { controller: sensors }
+            }
+            Loader {
+                Layout.fillWidth: true
+                active: page.settingsExpanded
+                visible: active
                 sourceComponent: WatchControls { session: page.session }
             }
         }

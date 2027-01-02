@@ -53,6 +53,26 @@
         "WatchTimeZone": {
             "Could not confirm the watch offset. %1": "Не удалось подтвердить смещение на часах. %1",
             "This computer’s offset cannot be represented on the watch.": "Часы не поддерживают текущее смещение компьютера."
+        },
+        "PowerProfileCard": {
+            "Balanced": "Сбалансированный",
+            "Performance": "Производительный",
+            "Economy": "Экономичный",
+            "Watch only": "Только часы",
+            "Night": "Ночной",
+            "Default profile for everyday use.": "Профиль по умолчанию для повседневного использования.",
+            "Power profile": "Профиль питания",
+            "Active on watch: %1": "На часах: %1",
+            "Reading watch settings…": "Чтение настроек часов…",
+            "Power profile unavailable on this watch.": "Профиль питания на этих часах недоступен.",
+            "Switching profiles preserves your personal settings.": "При смене профиля ваши личные настройки сохраняются.",
+            "Apply profile": "Применить профиль",
+            "Refresh settings": "Обновить настройки",
+            "Shortens the time between frames in menus, lists and the splash screen. Respects reduced motion.": "Сокращает интервал между кадрами меню, списков и заставки с учётом настройки уменьшения движения.",
+            "Caps brightness at 40%.": "Ограничивает яркость до 40%.",
+            "Caps brightness at 20% and switches to the factory clock. Apps are restricted. Open Quick Settings to leave this profile.": "Ограничивает яркость до 20% и переключает на заводские часы. Доступ к приложениям ограничен. Чтобы выйти из профиля, откройте шторку.",
+            "Caps brightness at 10% and silences app sounds. System alarms and the timer follow the watch’s mute setting.": "Ограничивает яркость до 10% и отключает звуки приложений. Штатные будильники и таймер учитывают общую настройку звука часов.",
+            "Background services pause. System animations and factory clock seconds are off.": "Фоновые службы приостановлены. Штатные анимации и секунды заводского циферблата отключены."
         }
     }
 }

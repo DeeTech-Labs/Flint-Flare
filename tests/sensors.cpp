@@ -50,6 +50,74 @@ template <class Predicate> bool waitFor(Predicate predicate, int timeout = 4000)
     }
     return predicate();
 }
+static void checkPowerProfiles() {
+    PlatformClient client;
+    client.setAutoSyncTime(false);
+    Sensors settings(&client);
+    client.startSimulator();
+    CHECK(
+        waitFor([&] { return client.connected() && !PlatformClientTestAccess::waiting(client); }));
+    settings.refreshSettings(); // Watch settings works with diagnostics closed.
+    CHECK(waitFor([&] { return !settings.settingsBusy(); }));
+    const QString key = "power_profile";
+    const QStringList profiles{"balanced", "performance", "economy", "watch_only", "night"};
+    CHECK(settings.powerProfiles() == profiles);
+    CHECK(settings.settings().value(key) == "balanced");
+    const auto original = settings.settings();
+    for (const auto &profile : profiles.mid(1)) {
+        const auto before = settings.settings().value(key);
+        settings.setSetting(key, profile);
+        CHECK(settings.settingsBusy() && settings.settings().value(key) == before);
+        settings.setSetting(key, "balanced");
+        CHECK(waitFor([&] { return !settings.settingsBusy(); }));
+        CHECK(settings.settings().value(key) == profile);
+        CHECK(settings.settingsMessage() == "Settings confirmed by device");
+        for (const auto *personal : {"brightness_manual", "brightness_mode", "audio_muted"})
+            CHECK(settings.settings().value(personal) == original.value(personal));
+    }
+    settings.setSetting(key, "balanced");
+    PlatformClientTestAccess::reply(client, {}, flint::Error::permission_denied);
+    CHECK(waitFor([&] { return !settings.settingsBusy(); }));
+    CHECK(settings.settingsMessage() == platformError(flint::Error::permission_denied));
+    CHECK(settings.settings().value(key) == "night");
+    settings.setSetting(key, "balanced");
+    PlatformClientTestAccess::reply(client); // Acknowledged but unchanged.
+    CHECK(waitFor([&] { return !settings.settingsBusy(); }));
+    CHECK(settings.settingsMessage() == "Device did not confirm requested setting");
+    settings.refreshSettings();
+    PlatformClientTestAccess::reply(client, {}, flint::Error::source_unavailable);
+    CHECK(settings.settings().isEmpty() && !settings.settingsBusy());
+    CHECK(settings.settingsMessage() == platformError(flint::Error::source_unavailable));
+    settings.setSetting(key, "balanced");
+    CHECK(!PlatformClientTestAccess::waiting(client));
+    for (bool unknown : {false, true}) {
+        settings.refreshSettings();
+        flint::Writer reply;
+        reply.n(unknown ? 1 : 0, 2);
+        if (unknown) {
+            reply.text("power_profile");
+            reply.text("other");
+        }
+        PlatformClientTestAccess::reply(client, reply.data);
+        settings.setSetting(key, "balanced");
+        CHECK(!settings.settingsBusy() && !PlatformClientTestAccess::waiting(client));
+    }
+    settings.refreshSettings();
+    CHECK(waitFor([&] { return !settings.settingsBusy(); }));
+    settings.setSetting(key, "other");
+    CHECK(!settings.settingsBusy() && !PlatformClientTestAccess::waiting(client));
+    settings.setSetting(key, "economy");
+    client.disconnectDevice();
+    CHECK(settings.settings().empty() && !settings.settingsBusy() &&
+        settings.settingsMessage().isEmpty());
+    client.startSimulator();
+    CHECK(
+        waitFor([&] { return client.connected() && !PlatformClientTestAccess::waiting(client); }));
+    settings.refreshSettings();
+    CHECK(waitFor([&] { return !settings.settingsBusy(); }));
+    CHECK(settings.settings().value(key) == "balanced");
+}
+
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
     QCoreApplication::setOrganizationName("FlintSensorsTests");
@@ -57,6 +125,7 @@ int main(int argc, char **argv) {
     QTemporaryDir preferences;
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, preferences.path());
+    checkPowerProfiles();
     PlatformClient client;
     client.setAutoSyncTime(false);
     Sensors sensors(&client);

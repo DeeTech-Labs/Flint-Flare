@@ -53,6 +53,26 @@
         "WatchTimeZone": {
             "Could not confirm the watch offset. %1": "Could not confirm the watch offset. %1",
             "This computer’s offset cannot be represented on the watch.": "This computer’s offset cannot be represented on the watch."
+        },
+        "PowerProfileCard": {
+            "Balanced": "Balanced",
+            "Performance": "Performance",
+            "Economy": "Economy",
+            "Watch only": "Watch only",
+            "Night": "Night",
+            "Default profile for everyday use.": "Default profile for everyday use.",
+            "Power profile": "Power profile",
+            "Active on watch: %1": "Active on watch: %1",
+            "Reading watch settings…": "Reading watch settings…",
+            "Power profile unavailable on this watch.": "Power profile unavailable on this watch.",
+            "Switching profiles preserves your personal settings.": "Switching profiles preserves your personal settings.",
+            "Apply profile": "Apply profile",
+            "Refresh settings": "Refresh settings",
+            "Shortens the time between frames in menus, lists and the splash screen. Respects reduced motion.": "Shortens the time between frames in menus, lists and the splash screen. Respects reduced motion.",
+            "Caps brightness at 40%.": "Caps brightness at 40%.",
+            "Caps brightness at 20% and switches to the factory clock. Apps are restricted. Open Quick Settings to leave this profile.": "Caps brightness at 20% and switches to the factory clock. Apps are restricted. Open Quick Settings to leave this profile.",
+            "Caps brightness at 10% and silences app sounds. System alarms and the timer follow the watch’s mute setting.": "Caps brightness at 10% and silences app sounds. System alarms and the timer follow the watch’s mute setting.",
+            "Background services pause. System animations and factory clock seconds are off.": "Background services pause. System animations and factory clock seconds are off."
         }
     }
 }

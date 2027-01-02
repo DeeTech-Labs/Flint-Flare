@@ -12,6 +12,7 @@ set(USB_TEST_QML
     ../qml/components/AppTextField.qml
     ../qml/components/Caption.qml
     ../qml/components/MetalSurface.qml
+    ../qml/features/settings/PowerProfileCard.qml
     ../qml/features/device/ConnectionCard.qml)
 foreach(qml_file IN LISTS USB_TEST_QML)
     get_filename_component(qml_name "${qml_file}" NAME)
@@ -26,5 +27,8 @@ qt_add_resources(usb_port_tests usb_test_fonts PREFIX "/fonts"
     BASE "${PROJECT_SOURCE_DIR}/assets/fonts" FILES ${FLINT_FONTS})
 add_test(NAME usb_port_picker COMMAND usb_port_tests
     -input "${CMAKE_CURRENT_SOURCE_DIR}/tst_usb_ports.qml")
-set_tests_properties(usb_port_picker PROPERTIES
+# Both isolated QML cases use the same offscreen Qt Quick Test runner.
+add_test(NAME power_profile_ui COMMAND usb_port_tests
+    -input "${CMAKE_CURRENT_SOURCE_DIR}/tst_power_profile.qml")
+set_tests_properties(usb_port_picker power_profile_ui PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 20)
