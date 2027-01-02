@@ -98,6 +98,12 @@ struct PlatformClientTestAccess {
     }
 };
 struct PreviewTestAccess {
+    static void draw(Preview &preview, const FlintRender::Scene &scene) {
+        preview.paint(scene, 1500000, false);
+    }
+    static void publishAt(Preview &preview, qint64 ns) {
+        preview.recordFrame({false, 123000, 321000, ns, 7, 33600, {}});
+    }
     static void refreshRemote(Preview &preview) {
         preview.refreshRemote();
     }
@@ -352,6 +358,55 @@ static int settingsNavigation() {
     CHECK(tap(140, 95) && frame("Нет") && contains(client, "90%"));
     CHECK(tap(140, 95) && frame("Нет") && contains(client, "Профиль до 40%"));
     CHECK(back() && frame("Тайм-аут экрана"));
+    return 0;
+}
+
+static int frameMetrics() {
+    PlatformClient client;
+    Preview preview(&client);
+    CHECK(preview.frameMetrics().isEmpty());
+    PreviewTestAccess::publishAt(preview, 1000000000);
+    CHECK(!preview.frameMetrics().contains("changedPercent"));
+    CHECK(!preview.frameMetrics().contains("framesPerSecond"));
+    PreviewTestAccess::publishAt(preview, 1250000000);
+    const auto pair = preview.frameMetrics();
+    CHECK(pair.value("framesPerSecond").toDouble() == 4);
+    CHECK(pair.value("changedPercent").toDouble() == 50);
+    CHECK(pair.value("sceneMs").toDouble() == 0.123);
+    CHECK(pair.value("rasterMs").toDouble() == 0.321);
+    CHECK(pair.value("commands").toInt() == 7);
+    PreviewTestAccess::publishAt(preview, 1250000000);
+    CHECK(!preview.frameMetrics().contains("framesPerSecond"));
+    preview.setActive(false);
+    CHECK(preview.frameMetrics().isEmpty());
+    preview.setActive(true);
+
+    FlintRender::Scene scene;
+    FlintRender::rect(scene, 0, 0, 280, 240, 0);
+    PreviewTestAccess::draw(preview, scene);
+    CHECK(!preview.frameMetrics().contains("changedPercent"));
+    PreviewTestAccess::draw(preview, scene);
+    CHECK(preview.frameMetrics().value("changedPercent") == 0.0);
+    FlintRender::rect(scene, 279, 239, 1, 1, 0xffff);
+    PreviewTestAccess::draw(preview, scene);
+    CHECK(preview.frameMetrics().value("commands").toInt() == 2);
+    CHECK(preview.frameMetrics().value("changedPercent").toDouble() == 100.0 / (280 * 240));
+    FlintRender::rect(scene, 0, 0, 280, 240, 0xf800);
+    PreviewTestAccess::draw(preview, scene);
+    CHECK(preview.frameMetrics().value("changedPercent").toDouble() == 100);
+
+    client.setAutoSyncTime(false);
+    client.startSimulator();
+    CHECK(waitFor([&] { return client.packageBudgetKnown(); }));
+    preview.refresh();
+    CHECK(preview.frameMetrics().contains("changedPercent"));
+    CHECK(PlatformClientTestAccess::switchSimulator(client));
+    CHECK(preview.frameMetrics().isEmpty());
+    CHECK(waitFor([&] { return client.packageBudgetKnown(); }));
+    CHECK(preview.frameMetrics().contains("sceneMs"));
+    CHECK(!preview.frameMetrics().value("decoded").toBool());
+    client.disconnectDevice();
+    CHECK(preview.frameMetrics().isEmpty());
     return 0;
 }
 
@@ -835,6 +890,7 @@ int main(int argc, char **argv) {
     QTemporaryDir preferences;
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, preferences.path());
+    CHECK(frameMetrics() == 0);
     CHECK(gestures() == 0);
     CHECK(settingsNavigation() == 0);
     CHECK(worldClock() == 0);
@@ -939,6 +995,41 @@ int main(int argc, char **argv) {
     flint::Bytes frame(FlintRender::MaxEncoded);
     frame.resize(FlintRender::encode(scene, frame.data(), frame.size()));
     CHECK(!frame.empty());
+    // Drive the actual decode path via the isolated simulator request queue.
+    {
+        PlatformClient remote;
+        Preview preview(&remote);
+        remote.setAutoSyncTime(false);
+        remote.startSimulator();
+        CHECK(waitFor([&] { return remote.packageBudgetKnown(); }));
+        const auto receive = [&](const flint::Bytes &data) {
+            PreviewTestAccess::refreshRemote(preview);
+            return reportApp(remote, "", "") &&
+                PlatformClientTestAccess::reply(
+                    remote, flint::Method::scene, flint::Error::ok, data);
+        };
+        CHECK(receive(frame));
+        CHECK(reportApp(remote, "", ""));
+        CHECK(preview.frameMetrics().value("decoded").toBool());
+        CHECK(!preview.frameMetrics().contains("changedPercent"));
+        CHECK(receive(frame));
+        CHECK(reportApp(remote, "", ""));
+        CHECK(preview.frameMetrics().value("changedPercent") == 0.0);
+        CHECK(receive({0}));
+        CHECK(reportApp(remote, "", ""));
+        CHECK(preview.frameMetrics().isEmpty());
+        CHECK(receive(frame));
+        preview.setActive(false);
+        preview.setActive(true);
+        CHECK(reportApp(remote, "", ""));
+        CHECK(preview.frameMetrics().isEmpty());
+        CHECK(receive(frame));
+        CHECK(reportApp(remote, "", ""));
+        CHECK(!preview.frameMetrics().contains("changedPercent"));
+        CHECK(receive(frame));
+        CHECK(PlatformClientTestAccess::reply(remote, flint::Method::info, flint::Error::io_error));
+        CHECK(preview.frameMetrics().isEmpty());
+    }
     // Exercise remote resource validation over the simulator queue on all platforms.
     {
         PlatformClient remote;
