@@ -66,6 +66,7 @@ Application versions in `CMakeLists.txt` aim to follow
 
 ### Fixed
 
+- Stop before transferring World Clock v2 or other packages that require touch bounds when the watch lacks support. Ignite Hub prompts you to update the firmware and sends only the bytes it validated.
 - World Clock v2 keeps a saved offset when a drag leaves Remove and returns before the next frame. A direct tap still removes the offset.
 - Keep host scheduling pauses from faulting background services during offline simulator checks on systems with a precise thread CPU clock.
 - Fail the desktop smoke test if the Spark simulator omits the expected power profile before applying a change or during readback.

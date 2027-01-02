@@ -251,6 +251,7 @@ void IgniteHub::grant(const QString &name, const QString &scope, bool enabled) {
 void IgniteHub::install(const QUrl &url) {
     if (busy() || !client_->connected())
         return;
+    progress_ = 0;
     const auto budget = client_->packageBudget();
     if (!budget) {
         message_ = tr("Refresh device information before installing a package.");
@@ -264,22 +265,40 @@ void IgniteHub::install(const QUrl &url) {
         emit changed();
         return;
     }
-    flint::File input;
-    flint::Package package;
-    flint::Manifest manifest;
-    if (!input.open(file.fileName().toStdString()))
-        return;
-    auto error = package.open(input.source());
-    if (error == flint::Error::ok)
-        error = flint::validateApplication(package, manifest, *budget, client_->capabilities());
-    if (error != flint::Error::ok) {
-        message_ = platformError(error);
+    // Validate exactly the bytes we will send, even if Studio rebuilds the file.
+    auto bytes = file.read(flint::MaxPackageBytes + 1);
+    if (file.error() != QFileDevice::NoError || bytes.size() != file.size() ||
+        bytes.size() > flint::MaxPackageBytes) {
+        message_ = platformError(flint::Error::io_error);
         emit changed();
         return;
     }
-    install_ = file.readAll();
+    const flint::Source source{&bytes, uint32_t(bytes.size()),
+        [](void *context, uint32_t offset, std::span<uint8_t> output) {
+            const auto &data = *static_cast<const QByteArray *>(context);
+            if (offset > data.size() || output.size() > size_t(data.size() - offset))
+                return false;
+            std::copy_n(data.constData() + offset, output.size(), output.begin());
+            return true;
+        }};
+    flint::Package package;
+    flint::Manifest manifest;
+    const auto capabilities = client_->capabilities();
+    auto error = package.open(source);
+    if (error == flint::Error::ok)
+        error = flint::validateApplication(package, manifest, *budget, capabilities);
+    if (error != flint::Error::ok) {
+        const auto missing = manifest.capabilities & ~capabilities;
+        if (error == flint::Error::not_supported && (missing & flint::CapTouchBounds))
+            message_ = tr("This package requires touch tracking across button edges. Update the "
+                          "watch firmware before installing.");
+        else
+            message_ = platformError(error);
+        emit changed();
+        return;
+    }
+    install_ = std::move(bytes);
     operation_ = Operation::Install;
-    progress_ = 0;
     message_ = "Передача пакета…";
     emit changed();
     flint::Writer w;

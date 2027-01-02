@@ -31,6 +31,7 @@
             "Cannot read Ignit (limit 4 KB)": "Cannot read Ignit (limit 4 KB)"
         },
         "IgniteHub": {
+            "This package requires touch tracking across button edges. Update the watch firmware before installing.": "This package requires touch tracking across button edges. Update the watch firmware before installing.",
             "Refresh device information before installing a package.": "Refresh device information before installing a package.",
             "Could not save the revocation. Access may return after a restart.": "Could not save the revocation. Access may return after a restart.",
             "Waiting for device confirmation…": "Waiting for device confirmation…",

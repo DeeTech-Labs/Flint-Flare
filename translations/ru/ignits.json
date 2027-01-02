@@ -31,6 +31,7 @@
             "Cannot read Ignit (limit 4 KB)": "Не удалось прочитать игнит (не более 4 КБ)"
         },
         "IgniteHub": {
+            "This package requires touch tracking across button edges. Update the watch firmware before installing.": "Для этого пакета часы должны распознавать, когда палец выходит за границы кнопки. Перед установкой обновите прошивку часов.",
             "Refresh device information before installing a package.": "Перед установкой пакета обновите сведения об устройстве.",
             "Could not save the revocation. Access may return after a restart.": "Не удалось сохранить отзыв разрешения. После перезагрузки доступ может восстановиться.",
             "Waiting for device confirmation…": "Ожидание подтверждения от устройства…",
