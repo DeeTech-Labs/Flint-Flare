@@ -139,6 +139,8 @@ Open **Diagnostics → Sensors**, select a source and click **Start diagnostics*
 
 Open My watch → Watch settings → Time and time zone to compare the computer’s current offset with the last offset confirmed by the watch.
 
+**Last confirmed sync** shows the record from the connected watch using its current UTC offset, date order and 12- or 24-hour format. Changing the offset displays the same instant in the new local time. Flare reads the history on connection, when opening watch settings and after confirmation. The restored-time warning clears when the watch accepts UTC from the computer. While a real-time clock (RTC) write is pending or if it fails, the previous sync date stays visible. Missing or invalid history appears as unknown. If the watch restored a saved time, its clock may be behind. Select **Sync time**.
+
 - Manual mode is the default. Enter a signed offset such as `+05:45`, `-03:30` or `+00:00` for UTC and select **Apply to watch**. Valid offsets run from −12:00 through +14:00 in one-minute steps. Flare reads each watch’s own setting on reconnect.
 - Turn on **Follow this computer’s time zone** to update every watch connected to this computer. Flare remembers this choice and checks the computer’s offset on connection and every 30 seconds while connected, including daylight saving transitions. Turning the switch off leaves the last offset in place.
 

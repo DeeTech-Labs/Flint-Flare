@@ -8,6 +8,12 @@
 #include <ctime>
 
 struct PlatformClientTestAccess {
+    static PlatformClient::Callback pendingCallback(const PlatformClient &client) {
+        return client.pending_->callback;
+    }
+    static bool idle(const PlatformClient &client) {
+        return !client.pending_ && client.queue_.empty();
+    }
     static bool pending(const PlatformClient &client, flint::Method method) {
         return client.pending_ && client.pending_->frame.method == method;
     }
@@ -40,6 +46,9 @@ struct PlatformClientTestAccess {
                 return true;
         return pending(client, flint::Method::time_set);
     }
+    static void pollStatus(PlatformClient &client) {
+        client.pollTimeStatus(client.generation_, client.timeSyncOperation_);
+    }
     static void expireDeadline(PlatformClient &client) {
         client.timeSyncDeadline_.setRemainingTime(0);
     }
@@ -60,6 +69,34 @@ class TimeZoneTests : public QObject {
         w.text(offset);
         return w.data;
     }
+    static flint::Bytes history(std::string_view epoch, std::string_view source = "rtc",
+        std::string_view offset = "345", std::string_view hours = "24",
+        std::string_view date = "dmy", bool duplicate = false) {
+        flint::Writer w;
+        w.n(duplicate ? 6 : 5, 2);
+        w.text("utc_offset");
+        w.text(offset);
+        w.text("hour_format");
+        w.text(hours);
+        w.text("date_format");
+        w.text(date);
+        w.text("time_source");
+        w.text(source);
+        w.text("last_sync_utc");
+        w.text(epoch);
+        if (duplicate) {
+            w.text("last_sync_utc");
+            w.text("1700000000");
+        }
+        return w.data;
+    }
+    static flint::Bytes status(int state) {
+        flint::Writer w;
+        w.n(1800000000, 8);
+        w.n(state, 1);
+        w.n(state == 3 ? uint16_t(flint::Error::io_error) : 0, 2);
+        return w.data;
+    }
     static quint64 requests(const PlatformClient &client) {
         return client.diagnostics().value("requests").toULongLong();
     }
@@ -74,6 +111,168 @@ private slots:
     }
     void init() {
         QSettings().clear();
+    }
+    void historyFormatsAndInvalidFields() {
+        using enum flint::Method;
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        WatchTimeZone zone(&client);
+        client.startSimulator();
+        QTRY_VERIFY(!zone.watchOffset().isEmpty() && !zone.busy());
+        const auto update = [&](const flint::Bytes &payload) {
+            zone.refresh();
+            return Access::reply(client, settings_get, flint::Error::ok, payload);
+        };
+        QVERIFY(update(history("1700000000", "checkpoint")));
+        QCOMPARE(zone.timeSource(), "checkpoint");
+        QCOMPARE(zone.lastSync(), "15.11.2023 03:58:20 UTC+05:45");
+        QVERIFY(update(history("1700000000", "rtc", "-210", "12", "mdy")));
+        QCOMPARE(zone.lastSync(), "11/14/2023 06:43:20 PM UTC-03:30");
+        QVERIFY(update(history("4102444800", "companion", "0", "12", "ymd")));
+        QCOMPARE(zone.lastSync(), "2100-01-01 12:00:00 AM UTC+00:00");
+        QVERIFY(update(history("0", "unset")));
+        QCOMPARE(zone.timeSource(), "unset");
+        QVERIFY(zone.lastSync().isEmpty());
+        for (const auto bad : {"", "-1", "1699999999", "4102444801", "1700000000 ", "+1700000000",
+                 "1700000000x", "999999999999999999999"}) {
+            QVERIFY(update(history(bad, "checkpoint")));
+            QVERIFY(zone.lastSync().isEmpty());
+            QCOMPARE(zone.timeSource(), "checkpoint");
+            QCOMPARE(zone.watchOffset(), "+05:45");
+            QVERIFY(zone.error().isEmpty());
+        }
+        for (const auto &bad :
+            {history("1700000000", "bad"), history("1700000000", "rtc", "345", "99"),
+                history("1700000000", "rtc", "345", "24", "other"),
+                history("1700000000", "rtc", "345", "24", "ymd", true), settings("345")}) {
+            QVERIFY(update(bad));
+            QVERIFY(zone.lastSync().isEmpty());
+            QCOMPARE(zone.watchOffset(), "+05:45");
+        }
+        QVERIFY(update(history("1700000000", "rtc", "999")));
+        QVERIFY(zone.lastSync().isEmpty() && !zone.error().isEmpty());
+    }
+    void historyConfirmationAndSession() {
+        using enum flint::Method;
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        WatchTimeZone zone(&client);
+        client.startSimulator();
+        QVERIFY(Access::step(client, hello));
+        QVERIFY(Access::step(client, info));
+        QVERIFY(Access::reply(client, settings_get, flint::Error::ok, history("1700000000")));
+        const auto previous = zone.lastSync();
+        QVERIFY(!previous.isEmpty());
+        client.syncTime();
+        QVERIFY(Access::step(client, time_set));
+        QVERIFY(Access::reply(client, time_status, flint::Error::ok, status(1)));
+        QVERIFY(client.timeSyncBusy());
+        QCOMPARE(zone.lastSync(), previous);
+        Access::pollStatus(client);
+        QVERIFY(Access::reply(client, time_status, flint::Error::ok, status(2)));
+        QVERIFY(client.timeSynced());
+        QCOMPARE(zone.lastSync(), previous);
+        QVERIFY(Access::reply(
+            client, settings_get, flint::Error::ok, history("1800000000", "companion")));
+        QTRY_VERIFY(Access::idle(client));
+        QVERIFY(!zone.lastSync().isEmpty() && zone.lastSync() != previous);
+        QCOMPARE(zone.timeSource(), "companion");
+        const auto confirmed = zone.lastSync();
+        client.syncTime();
+        QVERIFY(Access::step(client, time_set));
+        QVERIFY(Access::reply(client, time_status, flint::Error::ok, status(3)));
+        QVERIFY(!client.timeSynced());
+        QCOMPARE(zone.lastSync(), confirmed);
+        client.syncTime();
+        QVERIFY(Access::step(client, time_set));
+        QVERIFY(Access::reply(client, time_status, flint::Error::ok, status(2)));
+        QVERIFY(Access::pending(client, settings_get));
+        const auto oldSession = Access::pendingCallback(client);
+        client.disconnectDevice();
+        QVERIFY(zone.lastSync().isEmpty() && zone.timeSource().isEmpty());
+        client.startSimulator();
+        QTRY_VERIFY(!zone.busy() && !zone.watchOffset().isEmpty());
+        const auto newSource = zone.timeSource();
+        oldSession(flint::Error::ok, history("1800000000", "checkpoint"));
+        QCOMPARE(zone.timeSource(), newSource);
+        QVERIFY(zone.lastSync().isEmpty());
+    }
+    void checkpointAfterRtcFailure() {
+        using enum flint::Method;
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        WatchTimeZone zone(&client);
+        client.startSimulator();
+        QVERIFY(Access::step(client, hello));
+        QVERIFY(Access::step(client, info));
+        QVERIFY(Access::reply(
+            client, settings_get, flint::Error::ok, history("1700000000", "checkpoint")));
+        const auto previous = zone.lastSync();
+        QVERIFY(!previous.isEmpty());
+        client.syncTime();
+        QVERIFY(Access::reply(client, time_set, flint::Error::io_error));
+        QCOMPARE(zone.timeSource(), "checkpoint");
+        QCOMPARE(zone.lastSync(), previous);
+        client.syncTime();
+        QVERIFY(Access::reply(client, time_set, flint::Error::ok));
+        QVERIFY(Access::reply(client, time_status, flint::Error::ok, status(1)));
+        QCOMPARE(zone.timeSource(), "companion");
+        QCOMPARE(zone.lastSync(), previous);
+        Access::pollStatus(client);
+        QVERIFY(Access::reply(client, time_status, flint::Error::ok, status(3)));
+        QVERIFY(!client.timeSynced() && !client.timeSyncError().isEmpty());
+        QCOMPARE(zone.timeSource(), "companion");
+        QCOMPARE(zone.lastSync(), previous);
+    }
+    void syncAfterOffsetChangedOnWatch() {
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        WatchTimeZone zone(&client);
+        client.startSimulator();
+        QTRY_VERIFY(!zone.busy() && zone.watchOffset() == "+03:00");
+        QVERIFY(!zone.followComputer());
+        flint::Writer wire;
+        wire.text("utc_offset");
+        wire.text("240");
+        client.request(flint::Method::settings_set, wire.data,
+            [](flint::Error result, auto) { QCOMPARE(result, flint::Error::ok); });
+        QVERIFY(Access::step(client, flint::Method::settings_set));
+        QCOMPARE(zone.watchOffset(), "+03:00");
+        client.syncTime();
+        QTRY_VERIFY(client.timeSynced() && Access::idle(client));
+        QVERIFY(zone.lastSync().endsWith(" UTC+04:00"));
+        QCOMPARE(zone.watchOffset(), "+04:00");
+        zone.applyManual("+03:00");
+        QVERIFY(zone.busy());
+        QTRY_VERIFY(!zone.busy() && zone.watchOffset() == "+03:00");
+        QVERIFY(zone.lastSync().endsWith(" UTC+03:00"));
+    }
+    void historyReadOvertakenByOffsetChange() {
+        using enum flint::Method;
+        PlatformClient client;
+        client.setAutoSyncTime(false);
+        WatchTimeZone zone(&client);
+        client.startSimulator();
+        QTRY_VERIFY(!zone.busy() && !zone.watchOffset().isEmpty());
+        client.syncTime();
+        QVERIFY(Access::step(client, time_set));
+        QVERIFY(Access::reply(client, time_status, flint::Error::ok, status(2)));
+        QVERIFY(Access::pending(client, settings_get));
+        const auto oldHistory = Access::pendingCallback(client);
+        zone.applyManual("+05:45");
+        QVERIFY(Access::reply(
+            client, settings_get, flint::Error::ok, history("1800000000", "companion", "240")));
+        QCOMPARE(zone.watchOffset(), "+03:00");
+        QVERIFY(zone.busy() && zone.error().isEmpty() && zone.lastSync().isEmpty());
+        QTRY_VERIFY(!zone.busy() && zone.watchOffset() == "+05:45");
+        zone.refresh();
+        QVERIFY(Access::reply(client, settings_get, flint::Error::ok, history("1800000000")));
+        const auto confirmed = zone.lastSync();
+        QVERIFY(!confirmed.isEmpty());
+        oldHistory(flint::Error::ok, history("1700000000", "checkpoint"));
+        QCOMPARE(zone.lastSync(), confirmed);
+        QCOMPARE(zone.timeSource(), "rtc");
+        QVERIFY(zone.error().isEmpty());
     }
     void offsets_data() {
         QTest::addColumn<int>("minutes");

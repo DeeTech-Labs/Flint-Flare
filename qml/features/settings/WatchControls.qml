@@ -7,7 +7,8 @@ AppCard {
     objectName: "watchControls"
     id: card
     required property var session
-    Component.onCompleted: watchTimeZone.refresh()
+    required property var zone
+    Component.onCompleted: card.zone.refresh()
     Dialog {
         id: recovery
         parent: Overlay.overlay
@@ -55,14 +56,14 @@ AppCard {
                 Layout.fillWidth: true
                 font.pixelSize: 18
                 font.weight: Font.DemiBold
-                text: watchTimeZone.computerOffset ? "UTC" + watchTimeZone.computerOffset : qsTr("Unavailable")
+                text: card.zone.computerOffset ? "UTC" + card.zone.computerOffset : qsTr("Unavailable")
             }
             Label {
                 objectName: "confirmedWatchOffset"
                 Layout.fillWidth: true
                 font.pixelSize: 18
                 font.weight: Font.DemiBold
-                text: watchTimeZone.watchOffset ? "UTC" + watchTimeZone.watchOffset : qsTr("Unavailable")
+                text: card.zone.watchOffset ? "UTC" + card.zone.watchOffset : qsTr("Unavailable")
             }
         }
         AppSwitch {
@@ -70,30 +71,30 @@ AppCard {
             objectName: "followComputerZone"
             Layout.fillWidth: true
             text: qsTr("Follow this computer’s time zone")
-            checked: watchTimeZone.followComputer
-            enabled: card.session.connected && !watchTimeZone.busy
-            onToggled: watchTimeZone.followComputer = checked
+            checked: card.zone.followComputer
+            enabled: card.session.connected && !card.zone.busy
+            onToggled: card.zone.followComputer = checked
         }
         Caption {
             Layout.fillWidth: true
-            text: watchTimeZone.followComputer
+            text: card.zone.followComputer
                 ? qsTr("Flare updates the offset on every connected watch, including daylight saving changes. Offline, the watch keeps its last offset until reconnection.")
                 : qsTr("Set a fixed UTC offset from −12:00 to +14:00. Include the sign, for example +05:45. The watch won’t adjust for daylight saving time.")
         }
         RowLayout {
             Layout.fillWidth: true
-            visible: !watchTimeZone.followComputer
+            visible: !card.zone.followComputer
             spacing: 10
             AppTextField {
                 id: offset
                 objectName: "manualWatchOffset"
                 Layout.preferredWidth: 114
-                readonly property string confirmed: watchTimeZone.followComputer ? "" : watchTimeZone.watchOffset
-                readonly property string normalized: watchTimeZone.normalizedOffset(text)
+                readonly property string confirmed: card.zone.followComputer ? "" : card.zone.watchOffset
+                readonly property string normalized: card.zone.normalizedOffset(text)
                 text: confirmed
                 placeholderText: "+05:45"
                 Accessible.name: qsTr("Manual UTC offset")
-                enabled: card.session.connected && !watchTimeZone.busy && watchTimeZone.watchOffset.length > 0
+                enabled: card.session.connected && !card.zone.busy && card.zone.watchOffset.length > 0
                 onAccepted: if (applyOffset.enabled) applyOffset.clicked()
             }
             AppButton {
@@ -103,27 +104,27 @@ AppCard {
                 text: qsTr("Apply to watch")
                 primary: true
                 available: offset.enabled && offset.normalized.length > 0 && offset.normalized !== offset.confirmed
-                onClicked: watchTimeZone.applyManual(offset.text)
+                onClicked: card.zone.applyManual(offset.text)
             }
         }
         Caption {
             Layout.fillWidth: true
-            visible: !watchTimeZone.followComputer && offset.enabled && offset.normalized.length === 0
+            visible: !card.zone.followComputer && offset.enabled && offset.normalized.length === 0
             text: qsTr("Enter an offset between −12:00 and +14:00.")
             color: Theme.error
         }
         RowLayout {
-            visible: watchTimeZone.busy || watchTimeZone.error.length > 0
+            visible: card.zone.busy || card.zone.error.length > 0
             Layout.fillWidth: true
             Caption {
                 Layout.fillWidth: true
-                text: watchTimeZone.busy ? qsTr("Checking the watch offset…") : watchTimeZone.error
-                color: watchTimeZone.busy ? Theme.muted : Theme.error
+                text: card.zone.busy ? qsTr("Checking the watch offset…") : card.zone.error
+                color: card.zone.busy ? Theme.muted : Theme.error
             }
             AppButton {
-                visible: !watchTimeZone.busy
+                visible: !card.zone.busy
                 text: qsTr("Retry")
-                onClicked: watchTimeZone.refresh()
+                onClicked: card.zone.refresh()
             }
         }
         Rectangle {
@@ -147,6 +148,25 @@ AppCard {
                     : card.session.timeSyncError || (card.session.timeSynced ? qsTr("UTC synchronized") : qsTr("Sync UTC separately from the time zone."))
                 color: card.session.timeSyncError ? Theme.error : Theme.muted
             }
+        }
+        Caption {
+            objectName: "lastWatchSync"
+            Layout.fillWidth: true
+            text: card.zone.lastSync.length
+                ? qsTr("Last confirmed sync: %1").arg(card.zone.lastSync)
+                : qsTr("Last confirmed sync unknown")
+            textFormat: Text.PlainText
+            Accessible.name: text
+        }
+        Caption {
+            objectName: "watchTimeWarning"
+            Layout.fillWidth: true
+            visible: text.length > 0
+            text: card.zone.timeSource === "checkpoint"
+                ? qsTr("The watch restored a saved time. It may be inaccurate. Sync the time again.")
+                : card.zone.timeSource === "unset" ? qsTr("The watch time is not set. Sync the time.") : ""
+            color: Theme.error
+            Accessible.name: text
         }
         AppButton {
             iconName: "home"

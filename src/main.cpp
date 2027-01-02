@@ -568,6 +568,18 @@ int main(int argc, char **argv) {
                             steps.finish(21);
                             return;
                         }
+                        auto *history = watchPage->findChild<QQuickItem *>("lastWatchSync");
+                        auto *warning = watchPage->findChild<QQuickItem *>("watchTimeWarning");
+                        if (!history || !history->isVisible() || !warning || warning->isVisible() ||
+                            watchTimeZone.lastSync().isEmpty() ||
+                            !watchTimeZone.lastSync().endsWith(" UTC" + expected) ||
+                            !history->property("text").toString().contains(
+                                watchTimeZone.lastSync())) {
+                            fprintf(stderr,
+                                "Missing or incorrect last synchronization in watch settings\n");
+                            steps.finish(21);
+                            return;
+                        }
                         if (args.isSet("capture")) {
                             scroll->setProperty("contentY",
                                 qMax(0.0,
