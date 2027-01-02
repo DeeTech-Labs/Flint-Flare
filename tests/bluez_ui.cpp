@@ -1,6 +1,7 @@
 #include "BluezTestBus.h"
 #include "localization/Localization.h"
 #include "platform_app/BackgroundServices.h"
+#include "platform_app/DeviceDiagnostics.h"
 #include "platform_app/CompanionService.h"
 #include "platform_app/IgniteHub.h"
 #include "platform_app/PlatformClient.h"
@@ -88,6 +89,7 @@ private:
     Preview preview{&client};
     CompanionService companion{&client};
     Studio studio;
+    DeviceDiagnostics deviceDiagnostics{&client};
     Sensors sensors{&client};
     BackgroundServices backgroundServices{&client};
     QQmlApplicationEngine engine;
@@ -157,6 +159,7 @@ public:
         context->setContextProperty("companion", &companion);
         context->setContextProperty("studio", &studio);
         context->setContextProperty("sensors", &sensors);
+        context->setContextProperty("deviceDiagnostics", &deviceDiagnostics);
         context->setContextProperty("backgroundServices", &backgroundServices);
         QSettings().setValue("appearance/animations", animated);
         QElapsedTimer startup;

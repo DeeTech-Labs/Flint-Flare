@@ -34,6 +34,11 @@ AppPage {
             if (page.sensorIndex >= sensors.sources.length) page.sensorIndex = 0;
         }
     }
+    DeviceSnapshotCard {
+        session: page.session
+        diagnostics: deviceDiagnostics
+        Layout.fillWidth: true
+    }
     BackgroundServicesPanel { panelActive: page.sensorPanelActive }
     AppCard {
         Layout.fillWidth: true

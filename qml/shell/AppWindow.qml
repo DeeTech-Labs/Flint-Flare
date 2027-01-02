@@ -26,10 +26,23 @@ ApplicationWindow {
             diagnostics.contentItem.contentY = 0;
         }
     }
+    StudioLeaveDialog { id: studioExit }
+    Connections {
+        target: backgroundAgent
+        function onQuitRequested() {
+            app.show()
+            app.raise()
+            app.requestActivate()
+            studioExit.request(() => Qt.quit())
+        }
+    }
     onClosing: close => {
         if (backgroundAgent.enabled) {
             close.accepted = false;
             hide();
+        } else if (studio.canvas.dirty || studio.canvas.busy) {
+            close.accepted = false
+            studioExit.request(() => app.close())
         }
     }
     readonly property bool compact: width < Theme.compactWidth

@@ -297,6 +297,7 @@ AppPage {
         }
     }
     FaceStudioEditor {
+        pageActive: !page.inSwipeView || page.currentSwipePage
         visible: page.currentTab === 0
         Layout.fillWidth: true
     }

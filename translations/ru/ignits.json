@@ -36,6 +36,7 @@
         },
         "IgniteHub": {
             "This package needs live language and power mode updates. Update the watch firmware before installing.": "Этому пакету нужны уведомления о смене языка и профиля питания. Перед установкой обновите прошивку часов.",
+            "This firmware lacks the UTF-8 character reader required by this package. Update the watch firmware before installing.": "Прошивка часов не поддерживает посимвольное чтение UTF-8, которое требуется пакету. Перед установкой обновите прошивку часов.",
             "This package requires touch tracking across button edges. Update the watch firmware before installing.": "Для этого пакета часы должны распознавать, когда палец выходит за границы кнопки. Перед установкой обновите прошивку часов.",
             "Refresh device information before installing a package.": "Перед установкой пакета обновите сведения об устройстве.",
             "Could not save the revocation. Access may return after a restart.": "Не удалось сохранить отзыв разрешения. После перезагрузки доступ может восстановиться.",

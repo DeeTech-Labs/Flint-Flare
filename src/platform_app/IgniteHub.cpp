@@ -306,7 +306,10 @@ void IgniteHub::install(const QUrl &url) {
         error = flint::validateApplication(package, manifest, *budget, capabilities);
     if (error != flint::Error::ok) {
         const auto missing = manifest.capabilities & ~capabilities;
-        if (error == flint::Error::not_supported && (missing & flint::CapPreferenceEvents))
+        if (error == flint::Error::not_supported && (missing & flint::CapUtf8Cursor))
+            message_ = tr("This firmware lacks the UTF-8 character reader required by this "
+                          "package. Update the watch firmware before installing.");
+        else if (error == flint::Error::not_supported && (missing & flint::CapPreferenceEvents))
             message_ = tr("This package needs live language and power mode updates. Update the "
                           "watch firmware before installing.");
         else if (error == flint::Error::not_supported && (missing & flint::CapTouchBounds))

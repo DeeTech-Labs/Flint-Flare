@@ -22,7 +22,7 @@ BackgroundAgent::BackgroundAgent(QObject *parent) : QObject(parent) {
     m_tray.setToolTip("Flint Flare");
     m_menu.addAction(tr("Open Flint Flare"), this, &BackgroundAgent::showWindow);
     m_menu.addSeparator();
-    m_menu.addAction(tr("Quit"), qApp, &QApplication::quit);
+    m_menu.addAction(tr("Quit"), this, &BackgroundAgent::quitRequested);
     m_tray.setContextMenu(&m_menu);
     connect(&m_tray, &QSystemTrayIcon::activated, this,
         [this](QSystemTrayIcon::ActivationReason reason) {

@@ -1,5 +1,30 @@
 {
     "contexts": {
+        "DeviceSnapshotCard": {
+            "Missing from partial snapshot": "Нет в частичном снимке",
+            "Not reported": "Нет данных",
+            "Memory and USB": "Память и USB",
+            "Read snapshot": "Получить снимок",
+            "Connect a watch to read its counters.": "Подключите часы для чтения счётчиков.",
+            "Simulator": "Симулятор",
+            "Watch": "Часы",
+            "%1 · Reading snapshot…": "%1 · Получение снимка…",
+            "%1 · Snapshot failed. %2": "%1 · Ошибка получения снимка. %2",
+            "%1 · Read counters on demand.": "%1 · Получите показания по запросу.",
+            "%1 · No hardware counters reported.": "%1 · Аппаратные счётчики отсутствуют в ответе.",
+            "%1 · Read again to update.": "%1 · Для обновления получите новый снимок.",
+            "Partial snapshot. Some fields may be missing.": "Снимок неполный. Часть полей может отсутствовать.",
+            "On-chip RAM (bytes)": "ОЗУ на чипе (байты)",
+            "PSRAM (bytes)": "PSRAM (байты)",
+            "Free": "Свободно",
+            "Largest free block": "Крупнейший свободный блок",
+            "Minimum free": "Минимум свободной памяти",
+            "USB": "USB",
+            "Received (bytes)": "Принято (байты)",
+            "Sent (bytes)": "Отправлено (байты)",
+            "Transmission errors": "Ошибки передачи",
+            "Disconnects": "Отключения"
+        },
         "UsbLogCard": {
             "USB log": "Журнал USB",
             "USB events will appear here…": "Здесь появятся события USB…",

@@ -10,7 +10,7 @@ endif()
 if(NOT FLINT_PLATFORM_CONTRACTS MATCHES "DeviceProfile[ \t]*=[ \t]*\"flint_spark\"[ \t]*;")
     message(FATAL_ERROR "Flare requires the flint_spark SDK device profile. Update the platform submodule or your FLINT_PLATFORM_DIR checkout.")
 endif()
-project(FlintFlare VERSION 0.3.0 LANGUAGES CXX)
+project(FlintFlare VERSION 0.4.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -34,7 +34,10 @@ set(FLINT_BLE_SOURCES
 # The SDK provides the host clock selection shared with its desktop scenario runner.
 set_property(SOURCE src/platform_app/PlatformClient.cpp APPEND PROPERTY
     INCLUDE_DIRECTORIES "${FLINT_PLATFORM_DIR}/tools")
+set(STUDIO_SOURCES src/platform_app/Studio.cpp src/platform_app/Studio.h
+    src/platform_app/StudioCanvas.cpp src/platform_app/StudioCanvas.h)
 set(FLINT_APP_SOURCES
+    src/platform_app/DeviceDiagnostics.cpp src/platform_app/DeviceDiagnostics.h
     src/platform_app/WatchTimeZone.cpp src/platform_app/WatchTimeZone.h
     src/platform_app/BackgroundServices.cpp src/platform_app/BackgroundServices.h
     src/platform_app/Sensors.cpp src/platform_app/Sensors.h
@@ -42,7 +45,7 @@ set(FLINT_APP_SOURCES
     src/platform_app/IgniteHub.cpp src/platform_app/IgniteHub.h
     src/platform_app/Preview.cpp src/platform_app/Preview.h
     src/platform_app/CompanionService.cpp src/platform_app/CompanionService.h
-    src/platform_app/Studio.cpp src/platform_app/Studio.h
+    ${STUDIO_SOURCES}
     ${FLINT_BLE_SOURCES}
     src/services/BackgroundAgent.cpp src/services/BackgroundAgent.h
     src/localization/Localization.cpp src/localization/Localization.h
@@ -65,7 +68,9 @@ qt_add_qml_module(flint_flare URI Flint.Flare VERSION 1.0 QML_FILES ${FLINT_QML}
 file(GLOB FLINT_FACTORY CONFIGURE_DEPENDS ${FLINT_FACTORY_DIR}/*.ignit)
 qt_add_resources(flint_flare factory PREFIX "/factory" BASE "${FLINT_FACTORY_DIR}" FILES ${FLINT_FACTORY})
 qt_add_resources(flint_flare samples PREFIX "/samples" BASE "${FLINT_EXAMPLES_DIR}/pc-monitor" FILES ${FLINT_EXAMPLES_DIR}/pc-monitor/sample.ignit)
+set_source_files_properties(tools/studio_draft.py PROPERTIES QT_RESOURCE_ALIAS tools/studio_draft.py)
 set(FLINT_COMPILER_SOURCES ${FLINT_PLATFORM_DIR}/tools/compile_ignite.py ${FLINT_PLATFORM_DIR}/tools/build_package.py ${FLINT_PLATFORM_DIR}/tools/flim.py)
+qt_add_resources(flint_flare studio_bridge PREFIX "/" FILES tools/studio_draft.py)
 qt_add_resources(flint_flare compiler PREFIX "/sdk" BASE "${FLINT_PLATFORM_DIR}/tools" FILES ${FLINT_COMPILER_SOURCES})
 file(GLOB FLINT_ICONS CONFIGURE_DEPENDS assets/icons/*.svg)
 qt_add_resources(flint_flare icons PREFIX "/icons" BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons" FILES ${FLINT_ICONS})
@@ -184,11 +189,12 @@ if(BUILD_TESTING AND FLINT_ENABLE_LUA)
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/clock-roles.json" "${FLINT_CLOCK_PACKAGE}"
         DEPENDS tests/clock-roles.json ${FLINT_COMPILER_SOURCES} VERBATIM)
     qt_add_executable(preview_input_tests
+        src/platform_app/DeviceDiagnostics.cpp src/platform_app/DeviceDiagnostics.h
         tests/preview_input.cpp "${FLINT_CLOCK_PACKAGE}"
         src/platform_app/BackgroundServices.cpp src/platform_app/BackgroundServices.h
         src/platform_app/WatchTimeZone.cpp src/platform_app/WatchTimeZone.h
         src/localization/Localization.cpp src/localization/Localization.h
-        src/platform_app/Studio.cpp src/platform_app/Studio.h
+        ${STUDIO_SOURCES}
         src/platform_app/IgniteHub.cpp src/platform_app/IgniteHub.h
         src/platform_app/PlatformClient.cpp src/platform_app/PlatformClient.h
         src/platform_app/Preview.cpp src/platform_app/Preview.h
@@ -203,6 +209,7 @@ if(BUILD_TESTING AND FLINT_ENABLE_LUA)
         FLINT_CLOCK_PACKAGE="${FLINT_CLOCK_PACKAGE}"
         FLINT_WORLD_CLOCK_PACKAGE="${FLINT_EXAMPLES_DIR}/world-clock/sample.ignit"
         FLINT_THERMOMETER_PACKAGE="${FLINT_EXAMPLES_DIR}/thermometer-service/sample.ignit"
+        FLINT_NOTES_PACKAGE="${FLINT_EXAMPLES_DIR}/notes/sample.ignit"
         FLINT_DEVICE_INFO_PACKAGE="${FLINT_EXAMPLES_DIR}/device-info/sample.ignit"
         FLINT_COUNTER_PACKAGE="${FLINT_EXAMPLES_DIR}/counter/sample.ignit")
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -222,16 +229,31 @@ if(BUILD_TESTING AND FLINT_ENABLE_LUA)
     foreach(suite IN ITEMS metrics navigation applications hub application_api)
         add_test(NAME preview_${suite} COMMAND preview_input_tests --suite ${suite})
     endforeach()
+    add_test(NAME preview_diagnostics COMMAND preview_input_tests --suite diagnostics --simulator-only)
     set_tests_properties(preview_metrics preview_navigation preview_applications preview_hub
-        preview_application_api PROPERTIES
+        preview_diagnostics preview_application_api PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 15)
 endif()
 
 if(BUILD_TESTING)
+    qt_add_executable(studio_canvas_tests tests/studio_canvas.cpp ${STUDIO_SOURCES}
+        src/localization/Localization.cpp src/localization/Localization.h)
+    target_include_directories(studio_canvas_tests PRIVATE src)
+    target_link_libraries(studio_canvas_tests PRIVATE Flint::Platform Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+    target_compile_definitions(studio_canvas_tests PRIVATE HELLO_PROJECT="${FLINT_PLATFORM_DIR}/examples/hello-world/project.json")
+    qt_add_resources(studio_canvas_tests canvas_compiler PREFIX "/sdk" BASE "${FLINT_PLATFORM_DIR}/tools" FILES ${FLINT_COMPILER_SOURCES})
+    qt_add_resources(studio_canvas_tests canvas_bridge PREFIX "/" FILES tools/studio_draft.py ${FLINT_TRANSLATIONS})
+    qt_add_resources(studio_canvas_tests canvas_qml PREFIX "/qt/qml/Flint/Flare" FILES ${FLINT_QML} "${FLINT_APP_QMLDIR}")
+    qt_add_resources(studio_canvas_tests canvas_fonts PREFIX "/fonts" BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts" FILES ${FLINT_FONTS})
+    qt_add_resources(studio_canvas_tests canvas_icons PREFIX "/icons" BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons" FILES ${FLINT_ICONS})
+    add_test(NAME studio_canvas COMMAND studio_canvas_tests)
+    set_tests_properties(studio_canvas PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 35)
+
     qt_add_executable(studio_resource_tests tests/studio_resources.cpp
-        src/platform_app/Studio.cpp src/platform_app/Studio.h)
+        ${STUDIO_SOURCES})
     target_include_directories(studio_resource_tests PRIVATE src)
-    target_link_libraries(studio_resource_tests PRIVATE Flint::Platform Qt6::Core)
+    target_link_libraries(studio_resource_tests PRIVATE Flint::Platform Qt6::Gui)
+    qt_add_resources(studio_resource_tests test_bridge PREFIX "/" FILES tools/studio_draft.py)
     qt_add_resources(studio_resource_tests studio_compiler PREFIX "/sdk"
         BASE "${FLINT_PLATFORM_DIR}/tools" FILES ${FLINT_COMPILER_SOURCES})
     add_test(NAME studio_icon_resources COMMAND studio_resource_tests

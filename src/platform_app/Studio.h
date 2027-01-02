@@ -1,10 +1,12 @@
 #pragma once
+#include "StudioCanvas.h"
 #include <QObject>
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QUrl>
 class Studio : public QObject {
     Q_OBJECT
+    Q_PROPERTY(StudioCanvas *canvas READ canvas CONSTANT)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(QUrl project READ project WRITE setProject NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
@@ -25,12 +27,17 @@ public:
     QUrl output() const {
         return output_;
     }
+    StudioCanvas *canvas() {
+        return &canvas_;
+    }
+    Q_INVOKABLE void edit();
     Q_INVOKABLE void build(const QUrl &project, const QUrl &output);
 signals:
     void changed();
 
 private:
     QTemporaryDir tools_;
+    StudioCanvas canvas_;
     QString message_;
     QUrl project_, output_, pendingOutput_;
     QProcess process_;

@@ -67,6 +67,21 @@ int main(int argc, char **argv) {
         studio.build(QUrl::fromLocalFile(input), QUrl::fromLocalFile(destination));
         waitForBuild();
     };
+    studio.setProject(QUrl::fromLocalFile(source));
+    auto *canvas = studio.canvas();
+    QObject::connect(canvas, &StudioCanvas::changed, &loop, [&] {
+        if (!canvas->busy())
+            loop.quit();
+    });
+    studio.edit();
+    if (canvas->busy()) {
+        timeout.start(15000);
+        loop.exec();
+        timeout.stop();
+    }
+    if (canvas->busy() || canvas->active() || !canvas->error().contains("No editable screen") ||
+        readFile(source) != project)
+        return 1;
     build(source, output);
     if (studio.busy() || !QFileInfo::exists(output)) {
         std::cerr << studio.message().toStdString() << '\n';

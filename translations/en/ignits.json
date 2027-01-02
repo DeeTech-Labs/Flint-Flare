@@ -36,6 +36,7 @@
         },
         "IgniteHub": {
             "This package needs live language and power mode updates. Update the watch firmware before installing.": "This package needs live language and power mode updates. Update the watch firmware before installing.",
+            "This firmware lacks the UTF-8 character reader required by this package. Update the watch firmware before installing.": "This firmware lacks the UTF-8 character reader required by this package. Update the watch firmware before installing.",
             "This package requires touch tracking across button edges. Update the watch firmware before installing.": "This package requires touch tracking across button edges. Update the watch firmware before installing.",
             "Refresh device information before installing a package.": "Refresh device information before installing a package.",
             "Could not save the revocation. Access may return after a restart.": "Could not save the revocation. Access may return after a restart.",

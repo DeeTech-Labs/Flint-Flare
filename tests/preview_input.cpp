@@ -1,5 +1,6 @@
 #include "localization/Localization.h"
 #include "platform_app/BackgroundServices.h"
+#include "platform_app/DeviceDiagnostics.h"
 #include "platform_app/IgniteHub.h"
 #include "platform_app/PlatformClient.h"
 #include "platform_app/Preview.h"
@@ -9,19 +10,20 @@
 #include <flint/icons.h>
 #include <vector>
 
+#include <QAccessible>
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
-#include <QSet>
-#include <QSettings>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQmlIncubator>
 #include <QQuickItem>
 #include <QQuickView>
-#include <QTest>
+#include <QSet>
+#include <QSettings>
 #include <QTemporaryDir>
+#include <QTest>
 #include <QTime>
 #include <QTimer>
 #include <QWheelEvent>
@@ -39,6 +41,9 @@
         }                                                                                          \
     } while (false)
 struct PlatformClientTestAccess {
+    static bool idle(const PlatformClient &client) {
+        return !client.pending_ && client.queue_.empty();
+    }
     static void markRemote(PlatformClient &client) {
         client.connected_ = true;
     }
@@ -311,13 +316,31 @@ static int settingsNavigation() {
     CHECK(tap(230, 190) && client.advanceSimulation(1000) && frame("Current 100%") &&
         client.virtualBrightness() == 100);
     CHECK(tap(50, 190) && client.advanceSimulation(1000) && frame("Current 95%"));
-    CHECK(tap(140, 95) && client.advanceSimulation(1000) && frame("Automatic"));
-    CHECK(tap(50, 190) && frame("Automatic") && contains(client, "95%"));
+    // Read the saved level separately from the current level and the profile ceiling.
+    const auto level = [&](std::string_view label, std::string_view percent) {
+        FlintRender::Scene scene;
+        if (!frame(label) || core->scene(scene) != flint::Error::ok || scene.count != 13)
+            return false;
+        const auto &op = scene.ops[8];
+        return op.kind == FlintRender::Text &&
+            std::string_view(reinterpret_cast<const char *>(scene.data + op.offset), op.length) ==
+            percent;
+    };
+    CHECK(tap(140, 95) && client.advanceSimulation(1000) && frame("Automatic") &&
+        level("Without sensor data", "50%"));
+    CHECK(tap(50, 190) && level("Without sensor data", "45%") && contains(client, "Automatic"));
+    CHECK(client.virtualBrightness() > 45);
     CHECK(client.setVirtualSensorAvailable(2, false) && client.advanceSimulation(1500) &&
-        frame("Fallback"));
+        frame("Fallback") && level("Without sensor data", "45%"));
+    // The virtual driver slews by at most five points per second in automatic mode.
+    for (int step = 0; step < 11 && client.virtualBrightness() != 45; ++step)
+        CHECK(client.advanceSimulation(1000));
+    CHECK(client.virtualBrightness() == 45 && frame("Current 45%"));
     CHECK(client.setVirtualSensorAvailable(2, true) && client.advanceSimulation(1500) &&
-        frame("Automatic"));
-    CHECK(tap(140, 95) && frame("Manual brightness") && contains(client, "Off"));
+        frame("Automatic") && level("Without sensor data", "45%") &&
+        client.virtualBrightness() > 45);
+    CHECK(tap(140, 95) && client.advanceSimulation(1000) && level("Manual brightness", "95%") &&
+        contains(client, "Off") && client.virtualBrightness() == 95);
     CHECK(back() && frame("Screen timeout"));
     CHECK(back() && frame("Power"));
     CHECK(tap(140, 120) && frame("Economy") && contains(client, "Watch only"));
@@ -327,7 +350,8 @@ static int settingsNavigation() {
         contains(client, "Screen timeout"));
     CHECK(tap(100, 40) && frame("Current 40%") && contains(client, "Profile max 40%") &&
         contains(client, "95%") && client.virtualBrightness() == 40);
-    CHECK(tap(50, 190) && frame("90%") && client.virtualBrightness() == 40);
+    CHECK(tap(50, 190) && level("Manual brightness", "90%") && client.virtualBrightness() == 40);
+    CHECK(tap(230, 190) && level("Manual brightness", "95%") && client.virtualBrightness() == 40);
     CHECK(back() && frame("Paused by profile"));
     CHECK(back() && frame("Language"));
     // The local language action relaunches Settings with the selected factory locale.
@@ -347,8 +371,9 @@ static int settingsNavigation() {
     CHECK(waitFor([&] { return !hub.busy() && contains(client, "Экран"); }));
     generation = core->runtime().generation();
     CHECK(tap(140, 30) && frame("Яркость"));
-    CHECK(tap(100, 40) && frame("Сейчас 40%") && contains(client, "90%"));
-    CHECK(tap(140, 95) && frame("Вкл"));
+    CHECK(tap(100, 40) && frame("Сейчас 40%") && level("Ручная яркость", "95%"));
+    CHECK(tap(140, 95) && frame("Вкл") && level("Если нет показаний", "45%"));
+    CHECK(tap(230, 190) && level("Если нет показаний", "50%") && client.virtualBrightness() == 40);
 
     // Boot the same store without an ALS. Auto may be disabled but cannot be enabled again.
     CHECK(PlatformClientTestAccess::reboot(client, false, false));
@@ -358,8 +383,11 @@ static int settingsNavigation() {
     CHECK(waitFor([&] { return !hub.busy() && contains(client, "Экран"); }));
     generation = core->runtime().generation();
     CHECK(tap(140, 30) && frame("Яркость"));
-    CHECK(tap(100, 40) && frame("Резерв") && contains(client, "Вкл"));
-    CHECK(tap(140, 95) && frame("Нет") && contains(client, "90%"));
+    CHECK(tap(100, 40) && frame("Резерв · до 40%") && contains(client, "Вкл") &&
+        level("Если нет показаний", "50%") && client.virtualBrightness() == 40);
+    CHECK(tap(230, 190) && level("Если нет показаний", "55%") && frame("Сейчас 40%"));
+    CHECK(tap(140, 95) && frame("Нет") && level("Ручная яркость", "95%") &&
+        client.virtualBrightness() == 40);
     CHECK(tap(140, 95) && frame("Нет") && contains(client, "Профиль до 40%"));
     CHECK(back() && frame("Тайм-аут экрана"));
     return 0;
@@ -572,7 +600,12 @@ static int gestures() {
     CHECK(core->launch("system.clock", "main") == flint::Error::ok);
     preview.refresh();
     view.resize(300, 410);
-    CHECK(waitFor([&] { return area->width() < 280; }));
+    CHECK(waitFor([&] {
+        return area->width() > 0 && area->width() < 280 && area->height() > 0 &&
+            view.geometry().size() == QSize(300, 410) &&
+            QRect(QPoint(), view.size()).contains(point(200, 110)) &&
+            QRect(QPoint(), view.size()).contains(point(60, 110));
+    }));
     auto *touch = QTest::createTouchDevice();
     QTest::touchEvent(&view, touch).press(0, point(200, 110), &view);
     QTest::touchEvent(&view, touch).move(0, point(60, 110), &view);
@@ -743,6 +776,200 @@ static QQuickItem *visibleItem(QQuickItem *item, const QString &name) {
             return found;
     return nullptr;
 }
+static int deviceSnapshot() {
+    PlatformClient client;
+    client.setAutoSyncTime(false);
+    DeviceDiagnostics diagnostics(&client);
+    Localization localization;
+    localization.setLanguage("en");
+    QQuickView view;
+    view.engine()->rootContext()->setContextProperty("localization", &localization);
+    view.setInitialProperties({{"session", QVariant::fromValue(&client)},
+        {"diagnostics", QVariant::fromValue(&diagnostics)}});
+    view.setResizeMode(QQuickView::SizeRootObjectToView);
+    view.resize(360, 820);
+    view.setSource(QUrl("qrc:/qt/qml/Flint/Flare/DeviceSnapshotCard.qml"));
+    CHECK(view.status() == QQuickView::Ready);
+    view.show();
+    CHECK(QTest::qWaitForWindowExposed(&view));
+    auto *card = view.rootObject();
+    const auto find = [&](const QString &name) { return visibleItem(card, name); };
+    const auto label = [&](const QString &name) {
+        auto *item = find(name);
+        return item ? item->property("text").toString() : QString{};
+    };
+    CHECK(label("snapshotStatus") == "Connect a watch to read its counters.");
+    auto *button = find("snapshotRefresh");
+    CHECK(button && !button->isEnabled());
+    const auto requests = [&] { return client.diagnostics().value("requests").toULongLong(); };
+    diagnostics.refresh();
+    CHECK(requests() == 0);
+    client.startSimulator();
+    CHECK(waitFor([&] {
+        return client.packageBudgetKnown() && PlatformClientTestAccess::idle(client) &&
+            button->isEnabled();
+    }));
+    CHECK(!diagnostics.busy() && diagnostics.snapshot().isEmpty());
+    const auto before = requests();
+    // The simulator can finish during QTest's mouse event dispatch.
+    bool sawBusy = false;
+    const auto observer = QObject::connect(&diagnostics, &DeviceDiagnostics::changed, &view, [&] {
+        if (diagnostics.busy()) {
+            sawBusy =
+                !button->isEnabled() && label("snapshotStatus") == "Simulator · Reading snapshot…";
+            diagnostics.refresh();
+        }
+    });
+    QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier,
+        button->mapToScene(button->boundingRect().center()).toPoint());
+    QObject::disconnect(observer);
+    CHECK(sawBusy);
+    CHECK(requests() == before + 1);
+    CHECK(waitFor([&] { return !diagnostics.busy(); }));
+    CHECK(!diagnostics.failed() && diagnostics.snapshot().size() == 1);
+    CHECK(!find("counter-usb_rx_bytes"));
+    CHECK(label("snapshotStatus") == "Simulator · No hardware counters reported.");
+
+    using Rows = std::vector<std::pair<std::string, std::string>>;
+    const auto encode = [](const Rows &rows) {
+        flint::Writer writer;
+        writer.n(rows.size(), 2);
+        for (const auto &[key, value] : rows) {
+            writer.text(key);
+            writer.text(value);
+        }
+        return writer.data;
+    };
+    const auto respond = [&](const flint::Bytes &data, flint::Error error = flint::Error::ok) {
+        diagnostics.refresh();
+        return diagnostics.busy() && diagnostics.snapshot().isEmpty() &&
+            PlatformClientTestAccess::reply(client, flint::Method::diagnostics, error, data) &&
+            !diagnostics.busy();
+    };
+    // The device can fit only the truncation marker. A later, shorter counter
+    // can also survive even when earlier fields were omitted.
+    CHECK(respond(encode({{"diagnostics_truncated", "1"}})));
+    CHECK(!diagnostics.failed() && diagnostics.snapshot().size() == 1);
+    CHECK(find("partialSnapshot") && !find("counter-internal_free_bytes"));
+    CHECK(label("snapshotStatus") == "Simulator · Read again to update.");
+    CHECK(respond(encode({{"other", std::string(192, '1')}, {"usb_disconnects", "0"},
+        {"diagnostics_truncated", "1"}})));
+    CHECK(!diagnostics.failed() && diagnostics.snapshot().size() == 2);
+    CHECK(waitFor([&] { return label("counter-usb_disconnects") == "0"; }));
+    CHECK(label("counter-psram_free_bytes") == "Missing from partial snapshot");
+    CHECK(find("partialSnapshot"));
+    Rows rows{{"internal_free_bytes", "0"}, {"internal_minimum_bytes", "0"},
+        {"internal_largest_bytes", "0"}, {"psram_free_bytes", "4194304"},
+        {"psram_largest_bytes", "2097152"}, {"psram_minimum_bytes", "65536"},
+        {"usb_rx_bytes", "18446744073709551615"}, {"usb_tx_bytes", "1024"}, {"usb_tx_errors", "0"},
+        {"ble_state", "off"}, {"diagnostics_truncated", "0"}};
+    CHECK(respond(encode(rows)));
+    CHECK(!diagnostics.failed() && diagnostics.snapshot().size() == 10);
+    CHECK(!find("partialSnapshot"));
+    localization.setLanguage("en");
+    view.engine()->retranslate();
+    CHECK(waitFor([&] { return label("counter-usb_disconnects") == "Not reported"; }));
+    rows.back().second = "1";
+    CHECK(respond(encode(rows)));
+    CHECK(find("partialSnapshot"));
+    const auto accessible = [&](const QString &field) {
+        auto *item = find("counter-" + field);
+        auto *interface = item ? QAccessible::queryAccessibleInterface(item) : nullptr;
+        return interface ? interface->text(QAccessible::Name) : QString{};
+    };
+    const auto published = requests();
+    for (const auto &language : {QStringLiteral("ru"), QStringLiteral("en")}) {
+        localization.setLanguage(language);
+        view.engine()->retranslate();
+        for (int width : {360, 880}) {
+            view.resize(width, width == 360 ? 860 : 520);
+            CHECK(waitFor([&] {
+                auto *last = find("counter-usb_disconnects");
+                return card->width() == width && last && last->width() > 0 &&
+                    card->boundingRect().contains(last->mapRectToScene(last->boundingRect())) &&
+                    find("counter-internal_free_bytes") &&
+                    label("counter-usb_disconnects") ==
+                    (language == "ru" ? "Нет в частичном снимке" : "Missing from partial snapshot");
+            }));
+            const bool ru = language == "ru";
+            CHECK(accessible("internal_free_bytes") ==
+                (ru ? "ОЗУ на чипе (байты), Свободно, 0" : "On-chip RAM (bytes), Free, 0"));
+            CHECK(accessible("psram_free_bytes") ==
+                (ru ? "PSRAM (байты), Свободно, 4194304" : "PSRAM (bytes), Free, 4194304"));
+            CHECK(accessible("usb_rx_bytes") ==
+                (ru ? "USB, Принято (байты), 18446744073709551615"
+                    : "USB, Received (bytes), 18446744073709551615"));
+            CHECK(accessible("usb_tx_errors") ==
+                (ru ? "USB, Ошибки передачи, 0" : "USB, Transmission errors, 0"));
+            CHECK(label("snapshotStatus").startsWith(ru ? "Симулятор · " : "Simulator · "));
+            CHECK(label("counter-internal_free_bytes") == "0");
+            CHECK(label("counter-usb_rx_bytes") == "18446744073709551615");
+            for (const auto &field : {"usb_disconnects", "usb_rx_bytes", "psram_largest_bytes"}) {
+                auto *item = find(QString("counter-") + field);
+                CHECK(item);
+                CHECK(waitFor([&] {
+                    return item->width() > 1 &&
+                        card->boundingRect().contains(item->mapRectToScene(item->boundingRect())) &&
+                        item->property("contentWidth").toReal() <= item->width() + 1;
+                }));
+            }
+        }
+    }
+    CHECK(requests() == published);
+    CHECK(respond({}, flint::Error::permission_denied));
+    CHECK(diagnostics.failed() && diagnostics.snapshot().isEmpty());
+    CHECK(!find("counter-usb_rx_bytes") && !find("partialSnapshot"));
+    CHECK(label("snapshotStatus") ==
+        "Simulator · Snapshot failed. " + platformError(flint::Error::permission_denied));
+    localization.setLanguage("ru");
+    view.engine()->retranslate();
+    CHECK(label("snapshotStatus") ==
+        "Симулятор · Ошибка получения снимка. " + platformError(flint::Error::permission_denied));
+    const auto rejected = [&](const flint::Bytes &bytes) {
+        return respond(bytes) && diagnostics.failed() && diagnostics.snapshot().isEmpty();
+    };
+    for (const auto &invalid : {"", "-1", "+2", " 1", "10x", "18446744073709551616"}) {
+        rows.front().second = invalid;
+        CHECK(rejected(encode(rows)));
+    }
+    const std::pair<std::string, std::string> marker{"diagnostics_truncated", "0"};
+    CHECK(rejected(encode({{"internal_free_bytes", "1"}})));
+    CHECK(rejected(encode({{"diagnostics_truncated", "2"}})));
+    CHECK(rejected(encode({marker, {"x", "0"}})));
+    CHECK(rejected(encode({{"x", "0"}, {"x", "1"}, marker})));
+    CHECK(rejected(encode({{std::string(81, 'x'), "0"}, marker})));
+    CHECK(rejected(encode({{"x", std::string(193, '1')}, marker})));
+    CHECK(rejected({129, 0}));
+    auto data = encode({marker});
+    data.push_back(0);
+    CHECK(rejected(data));
+    data.resize(data.size() - 2);
+    CHECK(rejected(data));
+    Rows full;
+    for (int i = 0; i < 126; ++i)
+        full.emplace_back(std::to_string(i), "x");
+    full.emplace_back(std::string(80, 'x'), std::string(192, '1'));
+    full.push_back(marker);
+    CHECK(respond(encode(full)) && !diagnostics.failed());
+    diagnostics.refresh();
+    CHECK(diagnostics.busy());
+    CHECK(PlatformClientTestAccess::switchSimulator(client));
+    CHECK(!diagnostics.busy() && !diagnostics.failed() && diagnostics.snapshot().isEmpty());
+    CHECK(waitFor(
+        [&] { return client.packageBudgetKnown() && PlatformClientTestAccess::idle(client); }));
+    CHECK(diagnostics.snapshot().isEmpty());
+    CHECK(respond(encode({{"usb_tx_bytes", "23"}, marker})));
+    CHECK(diagnostics.snapshot().value("usb_tx_bytes").toString() == "23");
+    client.disconnectDevice();
+    CHECK(diagnostics.snapshot().isEmpty());
+    CHECK(label("snapshotStatus") == "Подключите часы для чтения счётчиков.");
+    PlatformClientTestAccess::markRemote(client);
+    emit client.changed();
+    CHECK(label("snapshotStatus").startsWith("Часы · "));
+    client.disconnectDevice();
+    return 0;
+}
+
 static int metricsPanel() {
     PlatformClient client;
     Preview preview(&client);
@@ -854,6 +1081,78 @@ static int metricsPanel() {
     return 0;
 }
 
+static int notes() {
+    PlatformClient client;
+    client.setAutoSyncTime(false);
+    IgniteHub hub(&client);
+    Preview preview(&client);
+    Localization localization;
+    CHECK(QCoreApplication::installTranslator(&localization));
+    const auto url = QUrl::fromLocalFile(QStringLiteral(FLINT_NOTES_PACKAGE));
+    const auto id = QStringLiteral("flint.notes");
+    const auto ready = [&] {
+        return client.packageBudgetKnown() && !hub.busy() && !hub.packages().isEmpty() &&
+            PlatformClientTestAccess::idle(client);
+    };
+    const auto installed = [&] {
+        for (const auto &entry : hub.packages())
+            if (entry.toMap().value("id") == id)
+                return true;
+        return false;
+    };
+    for (const auto missing : {flint::CapInteractiveUi, flint::CapTouchBounds,
+             flint::CapUtf8Cursor | flint::CapTouchBounds, flint::CapUtf8Cursor}) {
+        client.startScenarioSimulator();
+        CHECK(PlatformClientTestAccess::helloWithout(client, missing));
+        CHECK(waitFor(ready));
+        const auto requests = client.diagnostics().value("requests");
+        for (const auto &language : {QStringLiteral("ru"), QStringLiteral("en")}) {
+            localization.setLanguage(language);
+            hub.install(url);
+            CHECK(!hub.busy() && hub.progress() == 0 && !installed());
+            CHECK(PlatformClientTestAccess::idle(client));
+            CHECK(client.diagnostics().value("requests") == requests);
+            const bool ru = language == "ru";
+            if (missing == flint::CapInteractiveUi) {
+                CHECK(hub.message() == platformError(flint::Error::not_supported));
+                continue;
+            }
+            CHECK(hub.message().contains(ru ? "обновите прошивку" : "Update the watch firmware"));
+            if (missing & flint::CapUtf8Cursor) {
+                CHECK(hub.message().contains("UTF-8"));
+                CHECK(hub.message().contains(ru ? "не поддерживает" : "firmware lacks"));
+            } else {
+                CHECK(hub.message().contains(ru ? "границы кнопки" : "button edges"));
+            }
+        }
+    }
+    for (const auto &language : {QStringLiteral("en"), QStringLiteral("ru")}) {
+        localization.setLanguage(language);
+        client.startScenarioSimulator();
+        CHECK(waitFor(ready));
+        CHECK((client.capabilities() & flint::CapUtf8Cursor) && hub.message().isEmpty());
+        CHECK(!installed());
+        const bool ru = language == "ru";
+        if (ru) {
+            hub.setRole(int(flint::Role::locale), "system.locale-ru", "ru");
+            CHECK(waitFor(ready));
+        }
+        preview.setActive(true);
+        hub.install(url);
+        CHECK(waitFor([&] { return ready() && installed() && hub.progress() == 1; }));
+        hub.openComponent(id, "main");
+        CHECK(waitFor([&] {
+            const auto &manifest = client.simulator()->runtime().manifest();
+            return !hub.busy() && manifest.id == "flint.notes" &&
+                manifest.capabilities == 334019 && contains(client, ru ? "Заметки" : "Notes") &&
+                contains(client, ru ? "+ Добавить" : "+ New note") &&
+                matchesRenderer(client, preview.image());
+        }));
+        preview.setActive(false);
+    }
+    QCoreApplication::removeTranslator(&localization);
+    return 0;
+}
 static int deviceInfo() {
     PlatformClient client;
     client.setAutoSyncTime(false);
@@ -1044,7 +1343,9 @@ static int clockRoles() {
         const auto packageId = package.value("id").toString();
         CHECK(package.value("factory").toBool() && expectedPackages.remove(packageId));
         if (packageId == "system.status")
-            CHECK(package.value("version").toInt() == 9);
+            CHECK(package.value("version").toInt() == 10);
+        if (packageId == "system.calendar")
+            CHECK(package.value("version").toInt() == 4);
         const auto rows = package.value("components").toList();
         CHECK(!rows.isEmpty());
         for (const auto &item : rows) {
@@ -1138,6 +1439,8 @@ int main(int argc, char **argv) {
     const int option = arguments.indexOf("--suite");
     const bool all = option < 0;
     const QString suite = arguments.value(option + 1);
+    if (all || suite == "diagnostics")
+        CHECK(deviceSnapshot() == 0);
     if (all || suite == "metrics") {
         CHECK(frameMetrics() == 0);
         CHECK(metricsPanel() == 0);
@@ -1149,14 +1452,15 @@ int main(int argc, char **argv) {
     if (all || suite == "applications") {
         CHECK(worldClock() == 0);
         CHECK(deviceInfo() == 0);
+        CHECK(notes() == 0);
     }
     if (all || suite == "hub") {
         CHECK(safeServices() == 0);
         CHECK(clockRoles() == 0);
     }
     if (!all && suite != "application_api") {
-        CHECK(suite == "metrics" || suite == "navigation" || suite == "applications" ||
-            suite == "hub");
+        CHECK(suite == "diagnostics" || suite == "metrics" || suite == "navigation" ||
+            suite == "applications" || suite == "hub");
         return 0;
     }
     {

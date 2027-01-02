@@ -1,5 +1,30 @@
 {
     "contexts": {
+        "DeviceSnapshotCard": {
+            "Missing from partial snapshot": "Missing from partial snapshot",
+            "Not reported": "Not reported",
+            "Memory and USB": "Memory and USB",
+            "Read snapshot": "Read snapshot",
+            "Connect a watch to read its counters.": "Connect a watch to read its counters.",
+            "Simulator": "Simulator",
+            "Watch": "Watch",
+            "%1 · Reading snapshot…": "%1 · Reading snapshot…",
+            "%1 · Snapshot failed. %2": "%1 · Snapshot failed. %2",
+            "%1 · Read counters on demand.": "%1 · Read counters on demand.",
+            "%1 · No hardware counters reported.": "%1 · No hardware counters reported.",
+            "%1 · Read again to update.": "%1 · Read again to update.",
+            "Partial snapshot. Some fields may be missing.": "Partial snapshot. Some fields may be missing.",
+            "On-chip RAM (bytes)": "On-chip RAM (bytes)",
+            "PSRAM (bytes)": "PSRAM (bytes)",
+            "Free": "Free",
+            "Largest free block": "Largest free block",
+            "Minimum free": "Minimum free",
+            "USB": "USB",
+            "Received (bytes)": "Received (bytes)",
+            "Sent (bytes)": "Sent (bytes)",
+            "Transmission errors": "Transmission errors",
+            "Disconnects": "Disconnects"
+        },
         "UsbLogCard": {
             "USB log": "USB log",
             "USB events will appear here…": "USB events will appear here…",

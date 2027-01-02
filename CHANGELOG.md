@@ -8,7 +8,10 @@ Application versions in `CMakeLists.txt` aim to follow
 
 ## [Unreleased]
 
+The first 0.4.0 preview uses IgniteSDK `10d3408` for Spark simulation and keeps Companion protocol 1.
+
 ### Changed
+- In the simulator’s Settings → Display → Brightness, use − and + in automatic mode to adjust the fallback level separately from manual brightness. Spark applies the profile limit while sensor readings are unavailable and resumes automatic adjustment when they return.
 - Hold a row in the simulated Apps list to inspect a package. Touch controls require the whole watch screen to be in view. Removal requires a separate confirmation after the full package ID has been displayed. Ignite Hub refreshes on changes to the simulated catalog and hides internal launcher actions.
 - Preview Spark Settings v11 and Status v9 in the simulator. Display → Brightness shows the confirmed level, profile limit, saved manual value and automatic brightness state. Open Display, Date & time or Power from the main list. Tap Language to switch languages and swipe right to go back. Bluetooth shows Unavailable in the simulator.
 - Use the same Countdown v2 factory package as Spark. Updating individual time fields reduces Lua allocations during a countdown.
@@ -34,6 +37,9 @@ Application versions in `CMakeLists.txt` aim to follow
 - Require SDK development contract `0x20261115` and FLM3 packages with component-local budgets, permissions, capabilities and Lua sections. See [background services](docs/en/background-services.md).
 
 ### Added
+- Ignite Hub explains when a package such as Notes requires a UTF-8 text feature missing from the watch firmware. It stops before sending the package and recommends a firmware update.
+- Read internal heap, PSRAM and USB counters from the watch on demand in Diagnostics. Partial snapshots and missing counters have distinct labels. The source stays visible during reads and errors. Screen readers announce the group and units for each value.
+- Move layers on static Ignite Studio screens using a pixel canvas or X/Y fields. Undo and redo moves, zoom, toggle an 8 px grid and save coordinate changes after recompilation and an external file check. Saving includes valid coordinates still in focus. Undo and redo cancel a drag, and a focus ring marks the keyboard target.
 - Measure successful Preview frames on this computer. Expand Metrics in My watch or Diagnostics for scene preparation, rasterization, command count, changed pixels and the rate between the last two frames.
 - Show the connected watch’s safe mode in Overview and Ignite Hub, with steps to remove an app and restart normally. Keep service details and permission changes available while blocking unsupported service controls.
 - Preview Spark flashlight brightness controls from `system.status` v8 and live language and power mode changes in Device Info. Ignite Hub asks for a firmware update before transferring packages that require unavailable preference notifications.
