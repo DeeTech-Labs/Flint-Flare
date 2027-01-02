@@ -61,6 +61,8 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+
+- Fail the desktop smoke test if the Spark simulator omits the expected power profile before applying a change or during readback.
 - Link the English and Russian architecture and Companion guides directly to IgniteSDK so the references work on GitHub.
 - Match the Russian and English guides to the simulator, sensor and background service controls in Flare.
 - Keep a manual UTC sync request when the watch offset check is still running. If the check fails, the request can still set UTC within its original deadline. Automatic sync continues to require a confirmed offset in follow mode.

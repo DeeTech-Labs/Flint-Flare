@@ -493,15 +493,25 @@ int main(int argc, char **argv) {
                     auto *picker = watchPage->findChild<QQuickItem *>("powerProfilePicker");
                     auto *save = watchPage->findChild<QQuickItem *>("applyPowerProfile");
                     const auto confirmed = sensors.settings().value("power_profile").toString();
-                    const auto supported = sensors.powerProfiles().contains(confirmed);
-                    if (!card || !picker || !save || picker->isVisible() != supported ||
-                        save->isVisible() != supported) {
-                        fprintf(stderr, "Incorrect power profile availability\n");
+                    // Both widths share one Spark simulator session. The narrow pass starts
+                    // with the economy profile applied by the wide pass.
+                    const auto initial = narrow ? "economy" : "balanced";
+                    const auto requested = narrow ? "balanced" : "economy";
+                    const auto expected = state->profileStep == 0 ? initial : requested;
+                    if (confirmed != expected) {
+                        fprintf(stderr, "Simulator power profile %s: expected %s, got '%s'\n",
+                            state->profileStep == 0 ? "before apply" : "after apply", expected,
+                            qPrintable(confirmed));
                         steps.finish(22);
                         return;
                     }
-                    if (supported && state->profileStep == 0) {
-                        const int index = narrow ? 0 : 2;
+                    if (!card || !picker || !save || !picker->isVisible() || !save->isVisible()) {
+                        fprintf(stderr, "Simulator power profile controls are missing\n");
+                        steps.finish(22);
+                        return;
+                    }
+                    const int index = narrow ? 0 : 2;
+                    if (state->profileStep == 0) {
                         if (picker->property("count").toInt() != 5 ||
                             !QMetaObject::invokeMethod(picker, "activated", Q_ARG(int, index)) ||
                             !save->isEnabled() || !QMetaObject::invokeMethod(save, "clicked")) {
@@ -513,8 +523,9 @@ int main(int argc, char **argv) {
                         steps.afterFrame();
                         return;
                     }
-                    if (supported && state->profileStep == 1) {
-                        if (confirmed != (narrow ? "balanced" : "economy") || save->isEnabled()) {
+                    if (state->profileStep == 1) {
+                        if (picker->property("currentIndex").toInt() != index ||
+                            save->isEnabled()) {
                             fprintf(stderr, "Power profile readback failed\n");
                             steps.finish(22);
                             return;
@@ -528,7 +539,7 @@ int main(int argc, char **argv) {
                             return;
                         }
                     }
-                    if (supported && state->profileStep == 2) {
+                    if (state->profileStep == 2) {
                         if (!steps.capture(narrow ? ".power-narrow.png" : ".power.png"))
                             return;
                         state->profileStep = 3;
