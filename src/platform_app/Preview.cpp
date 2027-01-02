@@ -1,8 +1,11 @@
 #include "Preview.h"
 #include <QFile>
+#include <QPointer>
+#include <QQuickWindow>
 #include <algorithm>
 Preview::Preview(PlatformClient *client)
     : client_(client), cache_(std::make_unique<QTemporaryDir>()) {
+    clock_.start();
     image_ = QImage(280, 240, QImage::Format_RGB32);
     image_.fill(QColor("#080d18"));
     timer_.setInterval(1000);
@@ -19,6 +22,7 @@ Preview::Preview(PlatformClient *client)
         } else {
             timer_.start(1000);
             if (!busy_) {
+                interrupted_ = false;
                 busy_ = true;
                 prepareRemote();
             }
@@ -28,6 +32,10 @@ Preview::Preview(PlatformClient *client)
         timer_.stop();
         busy_ = false;
         clearResources();
+        pendingFrame_.reset();
+        failedRevision_.reset();
+        sample_.reset();
+        status_.clear();
         image_.fill(QColor("#080d18"));
         ++revision_;
         emit changed();
@@ -38,22 +46,77 @@ void Preview::refresh() {
         return;
     if (auto *core = client_->simulator()) {
         FlintRender::Scene scene;
+        const auto start = clock_.nsecsElapsed();
         const auto error = core->scene(scene);
+        const auto elapsed = clock_.nsecsElapsed() - start;
         busy_ = false;
+        pendingFrame_.reset();
         if (error == flint::Error::ok) {
-            paint(scene);
+            paint(scene, elapsed, false);
+            if (core->frameAcknowledgementPending())
+                pendingFrame_ = scene;
             status_ = tr("Shared Ignite Renderer");
             ++revision_;
-        } else
+        } else {
+            core->notifyFrameFailed();
+            sample_.reset();
             status_ = platformError(error);
+        }
         emit changed();
         return;
     }
     refreshRemote();
 }
+void Preview::trackFrame(QQuickItem *item, int revision, bool ready) {
+    auto *core = client_->simulator();
+    if (revision != revision_ || !pollingActive_ || !core || !item)
+        return;
+    if (!ready) {
+        failedRevision_ = revision;
+        pendingFrame_.reset();
+        core->notifyFrameFailed();
+        setInputFocus(false);
+        return;
+    }
+    // An error can arrive after the card was already presented. Don't let a
+    // subsequent tap fall through to the list behind the missing image.
+    if ((!pendingFrame_ && !failedRevision_) || failedRevision_ == revision)
+        return;
+    QPointer<QQuickWindow> window(item->window());
+    if (!window)
+        return;
+    const auto current = [this, frame = QPointer<QQuickItem>(item), window, revision] {
+        return (pendingFrame_ || failedRevision_) && failedRevision_ != revision &&
+            revision == revision_ && pollingActive_ && client_->simulator() &&
+            frame && frame->isVisible() && frame->width() > 0 && frame->height() > 0 && window &&
+            frame->window() == window && window->isExposed();
+    };
+    // A ready image may still be waiting for the scene graph. Subscribe before the
+    // next sync so a swap queued for an older image cannot arm a destructive tap.
+    connect(
+        window, &QQuickWindow::afterAnimating, this,
+        [this, window, current] {
+            if (!current())
+                return;
+            connect(
+                window, &QQuickWindow::frameSwapped, this,
+                [this, current] {
+                    if (!current())
+                        return;
+                    failedRevision_.reset();
+                    if (pendingFrame_)
+                        client_->simulator()->notifyFramePresented(*pendingFrame_);
+                    pendingFrame_.reset();
+                },
+                Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
+        },
+        Qt::SingleShotConnection);
+    window->update();
+}
 void Preview::refreshRemote() {
     if (!client_->packageBudgetKnown())
         return;
+    interrupted_ = !pollingActive_;
     busy_ = true;
     client_->readInfo([this](flint::Error error) {
         if (error != flint::Error::ok)
@@ -82,12 +145,14 @@ void Preview::prepareRemote() {
 }
 void Preview::discardScene() {
     clearResources();
+    sample_.reset();
     download_.clear();
     busy_ = false;
     status_ = tr("The active screen changed. Waiting for the next frame.");
     emit changed();
 }
 void Preview::downloadFailed(flint::Error error) {
+    sample_.reset();
     download_.clear();
     busy_ = false;
     status_ = platformError(error);
@@ -180,20 +245,46 @@ void Preview::scene(const SceneKey &key) {
             }
             busy_ = false;
             FlintRender::Scene scene;
+            const auto start = clock_.nsecsElapsed();
             if (FlintRender::decode(bytes.data(), bytes.size(), scene)) {
-                paint(scene);
+                paint(scene, clock_.nsecsElapsed() - start, true);
                 status_ = tr("Shared Ignite Renderer");
                 ++revision_;
             } else {
+                sample_.reset();
                 status_ = tr("Invalid scene");
             }
             emit changed();
         });
     });
 }
-void Preview::paint(const FlintRender::Scene &scene) {
+QVariantMap Preview::frameMetrics() const {
+    if (!sample_)
+        return {};
+    const auto &s = *sample_;
+    QVariantMap values{{"decoded", s.decoded}, {"sceneMs", s.sceneNs / 1e6},
+        {"rasterMs", s.rasterNs / 1e6}, {"commands", s.commands}};
+    if (s.intervalNs) {
+        values.insert(
+            "changedPercent", 100.0 * s.changedPixels / (image_.width() * image_.height()));
+        if (*s.intervalNs > 0)
+            values.insert("framesPerSecond", 1e9 / *s.intervalNs);
+    }
+    return values;
+}
+
+void Preview::recordFrame(Sample sample) {
+    if (!pollingActive_ || (sample.decoded && interrupted_))
+        return;
+    if (sample_ && sample_->decoded == sample.decoded)
+        sample.intervalNs = sample.publishedNs - sample_->publishedNs;
+    sample_ = sample;
+}
+
+void Preview::paint(const FlintRender::Scene &scene, qint64 sceneNs, bool decoded) {
     std::vector<uint16_t> pixels(280 * 240);
     FlintRender::Canvas canvas(pixels.data(), 280, 240);
+    const auto start = clock_.nsecsElapsed();
     if (auto *core = client_->simulator())
         core->paint(scene, canvas);
     else {
@@ -214,15 +305,22 @@ void Preview::paint(const FlintRender::Scene &scene) {
         FlintRender::resourceMetrics = nullptr;
         FlintRender::resourceImage = nullptr;
     }
+    const auto rasterNs = clock_.nsecsElapsed() - start;
+    // Compare the final RGB values while converting, before overwriting the previous frame.
+    int changedPixels = 0;
     for (int y = 0; y < 240; ++y) {
         const auto *source = pixels.data() + y * 280;
         auto *row = reinterpret_cast<QRgb *>(image_.scanLine(y));
         for (int x = 0; x < 280; ++x) {
             const auto c = source[x];
-            row[x] = qRgb(
-                ((c >> 11) & 31) * 255 / 31, ((c >> 5) & 63) * 255 / 63, (c & 31) * 255 / 31);
+            const auto pixel =
+                qRgb(((c >> 11) & 31) * 255 / 31, ((c >> 5) & 63) * 255 / 63, (c & 31) * 255 / 31);
+            changedPixels += pixel != row[x];
+            row[x] = pixel;
         }
     }
+    recordFrame(
+        {decoded, sceneNs, rasterNs, clock_.nsecsElapsed(), scene.count, changedPixels, {}});
 }
 
 bool Preview::capture(const QUrl &url) {
@@ -233,8 +331,12 @@ void Preview::setActive(bool active) {
     if (pollingActive_ == active) {
         return;
     }
-    if (!active)
+    if (!active) {
         setInputFocus(false);
+        pendingFrame_.reset();
+        sample_.reset();
+        interrupted_ = busy_;
+    }
     pollingActive_ = active;
     if (active && client_->connected()) {
         if (!client_->simulated())
@@ -275,7 +377,7 @@ void Preview::setInputFocus(bool focused) {
 bool Preview::sendTouch(const QString &phase, qreal x, qreal y) {
     using flint::InputKind;
     auto *core = client_->simulator();
-    if (!core || !pollingActive_)
+    if (!core || !pollingActive_ || (failedRevision_ && phase != "cancel"))
         return false;
     const auto &runtime = core->runtime();
     const auto generation = runtime.generation();
@@ -338,7 +440,7 @@ bool Preview::sendTouch(const QString &phase, qreal x, qreal y) {
 }
 bool Preview::sendInput(const QString &kind, int value) {
     auto *core = client_->simulator();
-    if (!core || !pollingActive_)
+    if (!core || !pollingActive_ || failedRevision_)
         return false;
     flint::InputKind input;
     if (kind == "press")

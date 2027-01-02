@@ -240,7 +240,6 @@ AppPage {
     WatchPreview {
         session: page.session
         Layout.fillWidth: true
-        Layout.preferredHeight: 400
     }
     UsbLogCard {
         session: page.session

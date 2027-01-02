@@ -49,7 +49,7 @@ snapshots не используются вместо генерации. Ста�
 python platform/tools/compare_factory.py ../flint_os/build/events/generated/sdk/factory build/docs-flare/platform/generated/factory
 ```
 
-Ожидаемый результат — `matched=14 errors=0`. Скрипт проверяет целостность, имена и побайтовое совпадение пакетов. Тест `preview_hub` проверяет, какие заводские экраны можно открыть из Ignite Hub. Для проверки жестов и настроек служит `preview_navigation`, а для приложений — `preview_applications`. Тест `preview_application_api` проверяет ввод, смену поколения и передачу кадров. У каждого сценария свой лимит в 15 секунд. Запустить все четыре можно командой `ctest --test-dir build -R '^preview_' --output-on-failure`.
+Ожидаемый результат — `matched=14 errors=0`. Скрипт проверяет целостность, имена и побайтовое совпадение пакетов. Тест `preview_hub` проверяет, какие заводские экраны можно открыть из Ignite Hub. Для проверки жестов и настроек служит `preview_navigation`, а для приложений — `preview_applications`. Тест `preview_application_api` проверяет ввод, смену поколения и передачу кадров. Тест `preview_metrics` проверяет время обработки кадров и подсчёт пикселей на компьютере. У каждого сценария свой лимит в 15 секунд. Запустить все пять можно командой `ctest --test-dir build -R '^preview_' --output-on-failure`.
 
 ## Проверка Bluetooth и интерфейса Flare в Linux
 

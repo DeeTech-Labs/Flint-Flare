@@ -166,6 +166,7 @@ signals:
     void disconnected();
     void failure(const QString &message);
     void simulationSceneChanged();
+    void simulationCatalogChanged();
     void companionState(qulonglong generation, int state, int intervalMs);
 
 private:
@@ -254,6 +255,7 @@ private:
     void fail(const QString &message);
     void ensureBle();
     void scheduleSimulation();
+    void tickSimulation();
     void drainSimulationEvents();
     void resetConnection(std::function<void()> afterClose = {});
     void finishDisconnect(std::optional<QString> error = std::nullopt);

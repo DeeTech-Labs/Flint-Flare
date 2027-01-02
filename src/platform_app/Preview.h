@@ -1,11 +1,14 @@
 #pragma once
 #include "PlatformClient.h"
+#include <QElapsedTimer>
 #include <QImage>
 #include <QQuickImageProvider>
+#include <QQuickItem>
 class Preview : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY changed)
     Q_PROPERTY(int revision READ revision NOTIFY changed)
+    Q_PROPERTY(QVariantMap frameMetrics READ frameMetrics NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
 public:
     explicit Preview(PlatformClient *client);
@@ -19,10 +22,12 @@ public:
     QString status() const {
         return status_;
     }
+    QVariantMap frameMetrics() const;
     QImage image() const {
         return image_;
     }
     Q_INVOKABLE void refresh();
+    Q_INVOKABLE void trackFrame(QQuickItem *item, int revision, bool ready);
     Q_INVOKABLE bool sendInput(const QString &kind, int value = 0);
     Q_INVOKABLE bool sendTouch(const QString &phase, qreal x = 0, qreal y = 0);
     Q_INVOKABLE void setInputFocus(bool focused);
@@ -35,6 +40,8 @@ private:
     QTimer timer_;
     QImage image_;
     int revision_{};
+    std::optional<FlintRender::Scene> pendingFrame_;
+    std::optional<int> failedRevision_;
     QString status_;
     bool busy_{};
     bool pollingActive_{true};
@@ -62,7 +69,17 @@ private:
     void scene(const SceneKey &key);
     void download(const SceneKey &key);
     void downloadFailed(flint::Error error);
-    void paint(const FlintRender::Scene &scene);
+    struct Sample {
+        bool decoded;
+        qint64 sceneNs, rasterNs, publishedNs;
+        int commands, changedPixels;
+        std::optional<qint64> intervalNs;
+    };
+    QElapsedTimer clock_;
+    std::optional<Sample> sample_;
+    bool interrupted_{};
+    void paint(const FlintRender::Scene &scene, qint64 sceneNs, bool decoded);
+    void recordFrame(Sample sample);
 };
 class PreviewProvider : public QQuickImageProvider {
     Preview *preview_;

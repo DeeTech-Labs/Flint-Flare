@@ -51,6 +51,22 @@ Choose **Connection → Start simulator** and open **Overview → Watch screen**
 
 In button-only apps such as Counter, a click simulates a button press and release. Space and Enter also act as the button. Up, Down and the mouse wheel send rotation events. A connected watch preview only displays the screen.
 
+In **My watch** or **Diagnostics**, open **Watch screen → Metrics**. Flare measures the last successful preview frame on this computer. It times scene creation in the simulator or decoding of a received scene, then rasterization. The command count describes that scene. Transfer time is excluded.
+
+Starting with the second frame, Flare compares all 280 × 240 pixels with the previous frame. The rate is one divided by the seconds between those two preview updates. Identical frames count and show 0% changed. A static preview retains the last sample without requesting another frame. Pausing, disconnecting or a frame error clears the comparison. These measurements do not describe watch display refresh or SPI speed.
+
+### App details in the simulator
+
+In Apps, hold a row for at least 600 ms and release. The card shows the
+name, package ID, component, publisher and version. Swipe right to return
+to the same row.
+
+For a package you installed, choose **Remove package**. Wait for the
+confirmation screen and check the name and ID. **Remove** deletes the
+whole package, all its components and their data from the simulator.
+**Cancel** occupies the original button position. Ignite Hub refreshes
+after removal. Factory packages only show information.
+
 ### Quick settings on the virtual watch
 
 Swipe down from the top of the watch face. The top row shows the current
