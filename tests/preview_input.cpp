@@ -729,6 +729,32 @@ static int metricsPanel() {
     CHECK(provider.requestImage({}, nullptr, {}) == preview.image());
     CHECK(preview.capture(QUrl::fromLocalFile(output.filePath("frame.png"))));
     CHECK(preview.frameMetrics() == last && preview.revision() == published);
+    CHECK(client.info().value("profile").toString() == "flint_spark");
+    const auto cornersReady = [&] {
+        const auto *area = find("previewTouch");
+        if (!area || area->width() <= 0 || area->height() <= 0)
+            return false;
+        const auto shot = view.grabWindow();
+        const auto tone = card->property("tone").value<QColor>().rgb();
+        const auto frame = preview.image();
+        // The 43 px arc intersects each diagonal at 12.6 px. Sample both
+        // sides away from antialiasing, in native screen coordinates.
+        for (const int x : {0, 280}) {
+            for (const int y : {0, 240}) {
+                for (const int d : {7, 19}) {
+                    const QPoint native(x ? x - d : d, y ? y - d : d);
+                    const auto point = area->mapToScene(
+                        {native.x() * area->width() / 280, native.y() * area->height() / 240});
+                    const auto pixel = QPointF(point.x() * shot.width() / view.width(),
+                        point.y() * shot.height() / view.height()).toPoint();
+                    const auto expected = d == 7 ? tone : frame.pixel(native);
+                    if (!shot.valid(pixel) || shot.pixel(pixel) != expected)
+                        return false;
+                }
+            }
+        }
+        return true;
+    };
     for (const auto &language : {QStringLiteral("ru"), QStringLiteral("en")}) {
         localization.setLanguage(language);
         view.engine()->retranslate();
@@ -738,6 +764,8 @@ static int metricsPanel() {
                 auto *panel = find("previewMetrics");
                 return panel && card->width() == width && panel->width() == width - 32;
             }));
+            // Layout can settle before the four Canvas delegates paint.
+            CHECK(waitFor(cornersReady));
             CHECK(find("metricsSource") && find("metricsScene") && find("metricsRate"));
             CHECK(find("metricsSource")->property("text").toString() ==
                 (language == "ru" ? "Предпросмотр на этом ПК" : "Preview on this computer"));
