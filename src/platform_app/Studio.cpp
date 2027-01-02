@@ -2,9 +2,26 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QStandardPaths>
+static QString pythonPath() {
+#ifdef Q_OS_WIN
+    // Windows commonly provides a python3 App Execution Alias even when the
+    // installed interpreter is python.exe. Prefer the installed command.
+    QString python = QStandardPaths::findExecutable("python");
+    if (python.isEmpty())
+        python = QStandardPaths::findExecutable("python3");
+#else
+    QString python = QStandardPaths::findExecutable("python3");
+    if (python.isEmpty())
+        python = QStandardPaths::findExecutable("python");
+#endif
+    return python;
+}
 Studio::Studio(QObject *parent) : QObject(parent) {
-    for (auto name : {"compile_ignite.py", "build_package.py", "flim.py"})
-        QFile::copy(QString(":/sdk/") + name, tools_.path() + "/" + name);
+    if (tools_.isValid())
+        QFile::copy(":/tools/studio_draft.py", tools_.filePath("studio_draft.py"));
+    if (tools_.isValid())
+        for (auto name : {"compile_ignite.py", "build_package.py", "flim.py"})
+            QFile::copy(QString(":/sdk/") + name, tools_.path() + "/" + name);
     connect(&process_, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         const auto diagnostic = QString::fromUtf8(process_.readAllStandardError()).trimmed();
         if (pendingOutput_.isEmpty()) {
@@ -41,7 +58,7 @@ Studio::~Studio() {
     }
 }
 void Studio::setProject(const QUrl &project) {
-    if (project_ == project)
+    if (project_ == project || canvas_.active() || canvas_.busy())
         return;
     project_ = project;
     output_.clear();
@@ -50,7 +67,7 @@ void Studio::setProject(const QUrl &project) {
     emit changed();
 }
 void Studio::build(const QUrl &source, const QUrl &output) {
-    if (busy())
+    if (busy() || canvas_.active() || canvas_.busy())
         return;
     project_ = source;
     output_.clear();
@@ -60,17 +77,7 @@ void Studio::build(const QUrl &source, const QUrl &output) {
         emit changed();
         return;
     }
-#ifdef Q_OS_WIN
-    // Windows commonly provides a python3 App Execution Alias even when the
-    // installed interpreter is python.exe. Prefer the installed command.
-    QString python = QStandardPaths::findExecutable("python");
-    if (python.isEmpty())
-        python = QStandardPaths::findExecutable("python3");
-#else
-    QString python = QStandardPaths::findExecutable("python3");
-    if (python.isEmpty())
-        python = QStandardPaths::findExecutable("python");
-#endif
+    const auto python = pythonPath();
     if (python.isEmpty()) {
         message_ = tr("Python 3 is required to build Ignite packages.");
         emit changed();
@@ -80,5 +87,16 @@ void Studio::build(const QUrl &source, const QUrl &output) {
     message_ = "Компиляция…";
     process_.start(
         python, {tools_.path() + "/compile_ignite.py", source.toLocalFile(), output.toLocalFile()});
+    emit changed();
+}
+void Studio::edit() {
+    if (busy() || canvas_.busy() || canvas_.active() || !project_.isLocalFile())
+        return;
+    output_.clear();
+    message_.clear();
+    if (tools_.isValid())
+        canvas_.open(project_.toLocalFile(), pythonPath(), tools_.filePath("studio_draft.py"));
+    else
+        message_ = tr("Cannot prepare the compiler.");
     emit changed();
 }
