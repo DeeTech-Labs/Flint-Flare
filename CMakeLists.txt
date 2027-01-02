@@ -243,9 +243,11 @@ if(BUILD_TESTING)
         src/localization/Localization.cpp src/localization/Localization.h)
     target_include_directories(studio_canvas_tests PRIVATE src)
     target_link_libraries(studio_canvas_tests PRIVATE Qt6::Widgets Flint::Platform Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+    # A native Windows path in a C++ string literal would turn backslashes into escapes.
+    file(TO_CMAKE_PATH "${Python3_EXECUTABLE}" studio_python)
     target_compile_definitions(studio_canvas_tests PRIVATE
         HELLO_PROJECT="${FLINT_PLATFORM_DIR}/examples/hello-world/project.json"
-        STUDIO_PYTHON="${Python3_EXECUTABLE}")
+        STUDIO_PYTHON="${studio_python}")
     qt_add_resources(studio_canvas_tests canvas_compiler PREFIX "/sdk" BASE "${FLINT_PLATFORM_DIR}/tools" FILES ${FLINT_COMPILER_SOURCES})
     qt_add_resources(studio_canvas_tests canvas_bridge PREFIX "/" FILES tools/studio_draft.py ${FLINT_TRANSLATIONS})
     qt_add_resources(studio_canvas_tests canvas_qml PREFIX "/qt/qml/Flint/Flare" FILES ${FLINT_QML} "${FLINT_APP_QMLDIR}")
