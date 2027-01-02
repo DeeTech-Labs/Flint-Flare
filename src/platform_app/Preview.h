@@ -27,6 +27,7 @@ public:
         return image_;
     }
     Q_INVOKABLE void refresh();
+    Q_INVOKABLE bool frameInView(QQuickItem *item) const;
     Q_INVOKABLE void trackFrame(QQuickItem *item, int revision, bool ready);
     Q_INVOKABLE bool sendInput(const QString &kind, int value = 0);
     Q_INVOKABLE bool sendTouch(const QString &phase, qreal x = 0, qreal y = 0);
@@ -40,6 +41,8 @@ private:
     QTimer timer_;
     QImage image_;
     int revision_{};
+    QMetaObject::Connection frameSync_, frameSwap_;
+    void stopTrackingFrame();
     std::optional<FlintRender::Scene> pendingFrame_;
     std::optional<int> failedRevision_;
     QString status_;
