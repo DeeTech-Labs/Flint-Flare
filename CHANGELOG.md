@@ -9,6 +9,7 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
+- Align the simulator with Spark on IgniteSDK `b22ca85` for the five power profiles and their factory screens.
 - Use IgniteSDK `746ad0a` for the simulator. Failed package replacements preserve partial data and rollback targets. A failed watch face change returns to the prior screen. The Spark launcher ignores taps on the scroll indicator and uses a package ID for an unreadable name.
 - Use IgniteSDK `c9ff0ab` in the simulator. Apps restores its position after returning from a screen. Lua watch face previews keep the time and UTC offset together. Dragging off the delete button cancels deletion in Events.
 - Pin IgniteSDK `a453e55` for Spark’s 14 factory packages. Preview Classic and Orbit with the simulated local time. Open Events in the simulator to create and edit local entries. [Compare the factory files with an OS build](docs/en/BUILD.md#compare-the-spark-factory-packages).
