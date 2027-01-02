@@ -1449,18 +1449,19 @@ int main(int argc, char **argv) {
         CHECK(gestures() == 0);
         CHECK(settingsNavigation() == 0);
     }
-    if (all || suite == "applications") {
+    if (all || suite == "world_clock")
         CHECK(worldClock() == 0);
+    if (all || suite == "device_info")
         CHECK(deviceInfo() == 0);
+    if (all || suite == "notes")
         CHECK(notes() == 0);
-    }
     if (all || suite == "hub") {
         CHECK(safeServices() == 0);
         CHECK(clockRoles() == 0);
     }
     if (!all && suite != "application_api") {
         CHECK(suite == "diagnostics" || suite == "metrics" || suite == "navigation" ||
-            suite == "applications" || suite == "hub");
+            suite == "world_clock" || suite == "device_info" || suite == "notes" || suite == "hub");
         return 0;
     }
     {

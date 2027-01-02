@@ -40,7 +40,7 @@ CMake generates 14 packages for this SDK revision, including `calendar.ignit` (E
 python platform/tools/compare_factory.py ../flint_os/build/events/generated/sdk/factory build/docs-flare/platform/generated/factory
 ```
 
-Expect `matched=14 errors=0`. This checks package integrity, names and bytes. The `preview_hub` test checks which factory screens can open in Ignite Hub. Use `preview_navigation` for gestures and settings, `preview_applications` for apps, and `preview_application_api` for input, generation changes and frame transfers. The `preview_metrics` suite checks frame timings and pixel counts on the host. Each suite has its own 15-second timeout. Run all five with `ctest --test-dir build -R '^preview_' --output-on-failure`.
+Expect `matched=14 errors=0`. This checks package integrity, names and bytes. The `preview_hub` test checks which factory screens can open in Ignite Hub. Use `preview_navigation` for gestures and settings, `preview_application_api` for input, generation changes and frame transfers, and `preview_diagnostics` for device snapshots. Run `preview_world_clock`, `preview_device_info` and `preview_notes` to check the three apps independently. The `preview_metrics` suite checks frame timings and pixel counts on the host. Each suite has its own 15-second timeout. Run all Preview suites with `ctest --test-dir build -R '^preview_' --output-on-failure`.
 
 ## Linux Bluetooth and Flare UI tests
 
