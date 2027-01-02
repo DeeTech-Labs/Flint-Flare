@@ -41,6 +41,7 @@ private:
     QImage image_;
     int revision_{};
     std::optional<FlintRender::Scene> pendingFrame_;
+    std::optional<int> failedRevision_;
     QString status_;
     bool busy_{};
     bool pollingActive_{true};

@@ -33,6 +33,7 @@ Preview::Preview(PlatformClient *client)
         busy_ = false;
         clearResources();
         pendingFrame_.reset();
+        failedRevision_.reset();
         sample_.reset();
         status_.clear();
         image_.fill(QColor("#080d18"));
@@ -68,19 +69,25 @@ void Preview::refresh() {
 }
 void Preview::trackFrame(QQuickItem *item, int revision, bool ready) {
     auto *core = client_->simulator();
-    if (!pendingFrame_ || revision != revision_ || !pollingActive_ || !core || !item)
+    if (revision != revision_ || !pollingActive_ || !core || !item)
         return;
     if (!ready) {
+        failedRevision_ = revision;
         pendingFrame_.reset();
         core->notifyFrameFailed();
         setInputFocus(false);
         return;
     }
+    // An error can arrive after the card was already presented. Don't let a
+    // subsequent tap fall through to the list behind the missing image.
+    if ((!pendingFrame_ && !failedRevision_) || failedRevision_ == revision)
+        return;
     QPointer<QQuickWindow> window(item->window());
     if (!window)
         return;
     const auto current = [this, frame = QPointer<QQuickItem>(item), window, revision] {
-        return pendingFrame_ && revision == revision_ && pollingActive_ && client_->simulator() &&
+        return (pendingFrame_ || failedRevision_) && failedRevision_ != revision &&
+            revision == revision_ && pollingActive_ && client_->simulator() &&
             frame && frame->isVisible() && frame->width() > 0 && frame->height() > 0 && window &&
             frame->window() == window && window->isExposed();
     };
@@ -96,7 +103,9 @@ void Preview::trackFrame(QQuickItem *item, int revision, bool ready) {
                 [this, current] {
                     if (!current())
                         return;
-                    client_->simulator()->notifyFramePresented(*pendingFrame_);
+                    failedRevision_.reset();
+                    if (pendingFrame_)
+                        client_->simulator()->notifyFramePresented(*pendingFrame_);
                     pendingFrame_.reset();
                 },
                 Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
@@ -368,7 +377,7 @@ void Preview::setInputFocus(bool focused) {
 bool Preview::sendTouch(const QString &phase, qreal x, qreal y) {
     using flint::InputKind;
     auto *core = client_->simulator();
-    if (!core || !pollingActive_)
+    if (!core || !pollingActive_ || (failedRevision_ && phase != "cancel"))
         return false;
     const auto &runtime = core->runtime();
     const auto generation = runtime.generation();
@@ -431,7 +440,7 @@ bool Preview::sendTouch(const QString &phase, qreal x, qreal y) {
 }
 bool Preview::sendInput(const QString &kind, int value) {
     auto *core = client_->simulator();
-    if (!core || !pollingActive_)
+    if (!core || !pollingActive_ || failedRevision_)
         return false;
     flint::InputKind input;
     if (kind == "press")

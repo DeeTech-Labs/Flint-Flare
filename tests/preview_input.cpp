@@ -99,6 +99,9 @@ struct PlatformClientTestAccess {
     }
 };
 struct PreviewTestAccess {
+    static bool missingImage(const Preview &preview) {
+        return preview.failedRevision_.has_value();
+    }
     static void draw(Preview &preview, const FlintRender::Scene &scene) {
         preview.paint(scene, 1500000, false);
     }
@@ -655,7 +658,15 @@ static int gestures() {
     // A load error for this revision closes the dialog even if a swap is queued.
     preview.trackFrame(area, preview.revision(), false);
     CHECK(client.advanceSimulation(50) && !contains(client, "Remove package?"));
+    CHECK(waitFor([&] { return !PreviewTestAccess::missingImage(preview); }));
     flint::Installed found;
+    CHECK(core->packages().locate(id, found) == flint::Error::ok);
+    CHECK(card() && shown() && button(205) && shown() && contains(client, "Remove package?"));
+    // Even after a successful swap, losing the current image must disarm removal.
+    preview.trackFrame(area, preview.revision(), false);
+    CHECK(!button(151) && !preview.sendInput("rotate", 1));
+    CHECK(client.advanceSimulation(50) && !contains(client, "Remove package?"));
+    CHECK(waitFor([&] { return !PreviewTestAccess::missingImage(preview); }));
     CHECK(core->packages().locate(id, found) == flint::Error::ok);
     CHECK(card() && shown() && button(205) && shown() && contains(client, "Remove package?"));
     CHECK(button(151) && contains(client, "Package removed"));
