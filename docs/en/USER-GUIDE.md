@@ -125,6 +125,22 @@ Open My watch → Watch settings → Time and time zone to compare the computer�
 
 The watch receives only an offset in minutes. When offline it keeps that offset through zone and daylight saving changes until it reconnects. Automatic UTC sync on connection has a separate switch in Flare settings. When following the computer, Flare confirms the watch offset before sending UTC automatically. If confirmation fails or times out, Flare skips automatic sync. Select **Retry**, check that the offsets match, then select **Sync time**. If you select **Sync time** while the offset check is running, Flare waits for the result. Even if the check fails, Flare can send UTC within the original five-second deadline. Verify the offset so alarms use the intended local time. UTC sync preserves a manually chosen offset.
 
+### Power profile
+
+Open **My watch → Watch settings → Power profile**. The card shows the active profile reported by Spark. Choose a profile, read its description and select **Apply profile**. Flare reads the setting back before confirming the change.
+
+| Profile | Effect |
+| --- | --- |
+| Balanced | Default profile for everyday use. |
+| Performance | Shortens the time between frames in menus, lists and the splash screen. Respects reduced motion. |
+| Economy | Caps brightness at 40%. |
+| Watch only | Caps brightness at 20% and switches to the factory clock. Apps are restricted. Open Quick Settings to leave this profile. |
+| Night | Caps brightness at 10% and silences app sounds. System alarms and the timer follow the watch’s mute setting. |
+
+In Economy, Watch only and Night, background services pause, system animations stop and the factory clock hides seconds.
+
+Spark preserves personal settings when switching profiles. If the watch omits the setting or reports an unknown profile, Flare shows its availability and offers **Refresh settings**. After a write error, the active profile shows the last readback from the watch.
+
 ### Other settings
 
 **My watch → Watch settings** also provides **Bluetooth availability** and the supported output controls. ALS/brightness/mute

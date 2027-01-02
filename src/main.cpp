@@ -248,6 +248,7 @@ int main(int argc, char **argv) {
         steps.observe(&hub, &IgniteHub::changed);
         steps.observe(&preview, &Preview::changed);
         steps.observe(&watchTimeZone, &WatchTimeZone::changed);
+        steps.observe(&sensors, &Sensors::changed);
         // Keep layout captures deterministic and exercise the reduced-motion path.
         auto *theme = engine.singletonInstance<QObject *>(qmlTypeId("Flint.Flare", 1, 0, "Theme"));
         theme->setProperty("animations", false);
@@ -262,6 +263,7 @@ int main(int argc, char **argv) {
             int phase = 0;
             int page = 0;
             int zoneStep = 0;
+            int profileStep = 0;
             bool checkingHub = false;
             double motionPhase = 0;
         };
@@ -485,6 +487,63 @@ int main(int argc, char **argv) {
                         return;
                     }
                     const bool narrow = state->page == 9;
+                    if (sensors.settingsBusy())
+                        return;
+                    auto *card = watchPage->findChild<QQuickItem *>("powerProfileCard");
+                    auto *picker = watchPage->findChild<QQuickItem *>("powerProfilePicker");
+                    auto *save = watchPage->findChild<QQuickItem *>("applyPowerProfile");
+                    const auto confirmed = sensors.settings().value("power_profile").toString();
+                    // Both widths share one Spark simulator session. The narrow pass starts
+                    // with the economy profile applied by the wide pass.
+                    const auto initial = narrow ? "economy" : "balanced";
+                    const auto requested = narrow ? "balanced" : "economy";
+                    const auto expected = state->profileStep == 0 ? initial : requested;
+                    if (confirmed != expected) {
+                        fprintf(stderr, "Simulator power profile %s: expected %s, got '%s'\n",
+                            state->profileStep == 0 ? "before apply" : "after apply", expected,
+                            qPrintable(confirmed));
+                        steps.finish(22);
+                        return;
+                    }
+                    if (!card || !picker || !save || !picker->isVisible() || !save->isVisible()) {
+                        fprintf(stderr, "Simulator power profile controls are missing\n");
+                        steps.finish(22);
+                        return;
+                    }
+                    const int index = narrow ? 0 : 2;
+                    if (state->profileStep == 0) {
+                        if (picker->property("count").toInt() != 5 ||
+                            !QMetaObject::invokeMethod(picker, "activated", Q_ARG(int, index)) ||
+                            !save->isEnabled() || !QMetaObject::invokeMethod(save, "clicked")) {
+                            fprintf(stderr, "Could not select power profile\n");
+                            steps.finish(22);
+                            return;
+                        }
+                        state->profileStep = 1;
+                        steps.afterFrame();
+                        return;
+                    }
+                    if (state->profileStep == 1) {
+                        if (picker->property("currentIndex").toInt() != index ||
+                            save->isEnabled()) {
+                            fprintf(stderr, "Power profile readback failed\n");
+                            steps.finish(22);
+                            return;
+                        }
+                        state->profileStep = 2;
+                        if (args.isSet("capture")) {
+                            scroll->setProperty("contentY",
+                                scroll->property("contentY").toDouble() +
+                                    card->mapToItem(scroll, QPointF()).y());
+                            steps.afterFrame();
+                            return;
+                        }
+                    }
+                    if (state->profileStep == 2) {
+                        if (!steps.capture(narrow ? ".power-narrow.png" : ".power.png"))
+                            return;
+                        state->profileStep = 3;
+                    }
                     if (state->zoneStep == 0) {
                         if (!narrow) {
                             field->setProperty("text", "+05:45");
@@ -525,6 +584,7 @@ int main(int argc, char **argv) {
                         scroll->setProperty("contentY", 0);
                     }
                     state->zoneStep = 0;
+                    state->profileStep = 0;
                     watchPage->setProperty("settingsExpanded", false);
                     if (!steps.capture(state->page == 2 ? ".watch.png" : ".watch-narrow.png"))
                         return;

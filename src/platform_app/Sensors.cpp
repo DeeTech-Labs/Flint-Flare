@@ -282,7 +282,7 @@ void Sensors::settingsRequest(
         });
 }
 void Sensors::refreshSettings() {
-    if (!panelActive_ || !client_->connected() || settingsBusy_)
+    if (!client_->connected() || settingsBusy_)
         return;
     settingsBusy_ = true;
     readSettings(false);
@@ -354,10 +354,13 @@ void Sensors::readSettings(bool afterSave, const QString &operationError) {
         });
 }
 void Sensors::setSetting(const QString &key, const QString &value) {
-    if (!panelActive_ || !client_->connected() || settingsBusy_)
+    if ((!panelActive_ && key != "power_profile") || !client_->connected() || settingsBusy_)
         return;
     bool valid = false;
-    if (key == "audio_muted")
+    if (key == "power_profile")
+        valid = powerProfiles().contains(settings_.value(key).toString()) &&
+            powerProfiles().contains(value);
+    else if (key == "audio_muted")
         valid = settings_.value("mute_supported").toBool() && (value == "0" || value == "1");
     else if (settings_.value("brightness_supported").toBool()) {
         if (key == "brightness_mode") {

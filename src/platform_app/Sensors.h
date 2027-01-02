@@ -10,6 +10,7 @@ class Sensors : public QObject {
     Q_PROPERTY(QVariantMap reading READ reading NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
     Q_PROPERTY(QVariantMap settings READ settings NOTIFY changed)
+    Q_PROPERTY(QStringList powerProfiles READ powerProfiles CONSTANT)
     Q_PROPERTY(bool settingsBusy READ settingsBusy NOTIFY changed)
     Q_PROPERTY(QString settingsMessage READ settingsMessage NOTIFY changed)
 public:
@@ -34,6 +35,9 @@ public:
     }
     QVariantMap settings() const {
         return settings_;
+    }
+    static QStringList powerProfiles() {
+        return {"balanced", "performance", "economy", "watch_only", "night"};
     }
     bool settingsBusy() const {
         return settingsBusy_;

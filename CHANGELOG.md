@@ -9,6 +9,7 @@ Application versions in `CMakeLists.txt` aim to follow
 ## [Unreleased]
 
 ### Changed
+- Align the simulator with Spark on IgniteSDK `b22ca85` for the five power profiles and their factory screens.
 - Use IgniteSDK `746ad0a` for the simulator. Failed package replacements preserve partial data and rollback targets. A failed watch face change returns to the prior screen. The Spark launcher ignores taps on the scroll indicator and uses a package ID for an unreadable name.
 - Use IgniteSDK `c9ff0ab` in the simulator. Apps restores its position after returning from a screen. Lua watch face previews keep the time and UTC offset together. Dragging off the delete button cancels deletion in Events.
 - Pin IgniteSDK `a453e55` for Spark’s 14 factory packages. Preview Classic and Orbit with the simulated local time. Open Events in the simulator to create and edit local entries. [Compare the factory files with an OS build](docs/en/BUILD.md#compare-the-spark-factory-packages).
@@ -29,6 +30,7 @@ Application versions in `CMakeLists.txt` aim to follow
 - Require SDK development contract `0x20261115` and FLM3 packages with component-local budgets, permissions, capabilities and Lua sections. See [background services](docs/en/background-services.md).
 
 ### Added
+- Select and confirm the Spark power profile in My watch. Flare explains all five profiles and offers selection when the connected watch reports a supported profile.
 - Add an opt-in Linux BLE UI test for accelerated Mesa GLX with animations, private D-Bus and GUI thread timing diagnostics. See the [build guide](docs/en/BUILD.md#optional-gpu-check-on-linux).
 - Use mouse or touch gestures in the local Spark preview. Swipe to Apps, hold the watch face to open the chooser and interact with launcher rows. Button-only apps retain click input. Physical watch previews remain read-only.
 - Choose a fixed watch offset or follow this computer’s time zone in My watch. Flare checks for daylight saving and zone changes while connected and confirms the offset on reconnect. Offline watches keep their last offset. The automatic UTC sync preference is separate.
@@ -59,6 +61,8 @@ Application versions in `CMakeLists.txt` aim to follow
 - UI, catalog and timezone tests, plus Linux/macOS/Windows build checks.
 
 ### Fixed
+
+- Fail the desktop smoke test if the Spark simulator omits the expected power profile before applying a change or during readback.
 - Link the English and Russian architecture and Companion guides directly to IgniteSDK so the references work on GitHub.
 - Match the Russian and English guides to the simulator, sensor and background service controls in Flare.
 - Keep a manual UTC sync request when the watch offset check is still running. If the check fails, the request can still set UTC within its original deadline. Automatic sync continues to require a confirmed offset in follow mode.
